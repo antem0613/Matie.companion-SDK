@@ -1,0 +1,11 @@
+{
+    "name": "Antem0613.MatieWallpaperSDK.Tests",
+    "references": [
+        "Antem0613.MatieWallpaperSDK"
+    ],
+    "optionalUnityReferences": [
+        "TestAssemblies"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": []
+}

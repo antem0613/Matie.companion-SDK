@@ -1,0 +1,11 @@
+{
+    "name": "Antem0613.MatieCoreSDK.Tests",
+    "references": [
+        "Antem0613.MatieCoreSDK"
+    ],
+    "optionalUnityReferences": [
+        "TestAssemblies"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": []
+}

@@ -1,0 +1,10 @@
+{
+    "name": "Antem0613.MatieCompanionSDK.Editor",
+    "references": [
+      "Antem0613.MatieCompanionSDK"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "excludePlatforms": []
+}

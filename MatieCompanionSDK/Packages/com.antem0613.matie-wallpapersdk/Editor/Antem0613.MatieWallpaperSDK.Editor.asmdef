@@ -1,0 +1,10 @@
+{
+    "name": "Antem0613.MatieWallpaperSDK.Editor",
+    "references": [
+      "Antem0613.MatieWallpaperSDK"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "excludePlatforms": []
+}
