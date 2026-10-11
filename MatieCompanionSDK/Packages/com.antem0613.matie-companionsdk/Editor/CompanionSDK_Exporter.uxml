@@ -1,6 +1,29 @@
 <ui:UXML xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:ui="UnityEngine.UIElements" xmlns:uie="UnityEditor.UIElements" noNamespaceSchemaLocation="../../../UIElementsSchema/UIElements.xsd" editor-extension-mode="True">
     <Style src="project://database/Packages/com.antem0613.matie-companionsdk/Editor/CompanionSDK_Exporter.uss?fileID=7433441132597879392&amp;guid=b104b903e6cfe0b489160edac19901fa&amp;type=3#CompanionSDK_Exporter"/>
-    <uie:ObjectField label="Target Model   " name="target-model-field" data-source-type="UnityEngine.GameObject, UnityEngine.CoreModule" allow-scene-objects="false" type="UnityEngine.GameObject, UnityEngine.CoreModule" tabindex="0" style="margin-top: 15px; height: auto; align-self: stretch; justify-content: space-between; align-items: center; width: auto; -unity-text-auto-size: best-fit 10px 20px; -unity-text-generator: advanced; -unity-text-align: upper-left; padding-top: 10px; padding-right: 10px; padding-bottom: 10px; padding-left: 10px;"/>
-    <ui:VisualElement name="errorlist-container" style="flex-grow: 1; width: 301px; margin-right: auto; margin-left: auto; margin-top: 15px; padding-right: 0; padding-left: 0; align-self: center; justify-content: space-between; align-items: center;"/>
-    <ui:Button text="Export" name="export-button" style="height: 54px; width: 206px; position: relative; left: auto; right: auto; margin-right: auto; margin-left: auto; margin-top: 15px;"/>
+    <ui:VisualElement style="flex-grow: 1; height: 100%;">
+        <uie:ObjectField label="Target Model   " name="target-model-field" data-source-type="UnityEngine.GameObject, UnityEngine.CoreModule" allow-scene-objects="true" type="UnityEngine.GameObject, UnityEngine.CoreModule" tabindex="0" style="margin-top: 0; height: 47px; align-self: stretch; justify-content: space-between; align-items: center; width: auto; -unity-text-auto-size: best-fit 10px 20px; -unity-text-generator: advanced; -unity-text-align: upper-left; padding-top: 10px; padding-right: 10px; padding-bottom: 10px; padding-left: 10px;"/>
+        <ui:ScrollView style="flex-grow: 1; overflow: visible; display: flex; align-items: stretch; align-self: auto; margin-top: 5px; margin-right: 5px; margin-bottom: 5px; margin-left: 5px;">
+            <ui:VisualElement style="flex-grow: 1; padding-top: 10px; padding-right: 10px; padding-bottom: 10px; padding-left: 10px; align-items: flex-start; flex-direction: row;">
+                <ui:Image scale-mode="ScaleToFit" name="portrait-image" style="height: 150px; width: 150px; align-items: flex-start; left: 0; align-self: auto; background-color: rgb(173, 173, 173);"/>
+                <ui:VisualElement style="flex-grow: 1;">
+                    <ui:TextField label="名前" placeholder-text="filler text" name="name-field" style="flex-direction: column; justify-content: space-around; margin-right: 5px; margin-left: 5px; height: 43px;"/>
+                    <ui:VisualElement style="flex-grow: 1; flex-direction: row; align-items: center; justify-content: center; align-self: center; padding-top: 20px; padding-bottom: 20px; width: 163px;">
+                        <ui:Button text="カメラから作成" name="capture-portrait-button" style="width: 50%; -unity-text-align: middle-center; white-space: normal; height: 100%; margin-right: 1%; margin-left: 1%;"/>
+                        <ui:Button text="ファイルを読み込む" name="load-portrait-button" style="width: 50%; height: 100%; white-space: normal; -unity-text-align: middle-center;"/>
+                    </ui:VisualElement>
+                </ui:VisualElement>
+            </ui:VisualElement>
+            <ui:VisualElement style="flex-grow: 1; padding-top: 0; padding-right: 10px; padding-bottom: 10px; padding-left: 10px;">
+                <ui:TextField label="性格設定プロンプト" placeholder-text="キャラクターの性格・口調などを記述" name="personality-field" multiline="true" style="height: 120px; white-space: normal;"/>
+                <ui:Label text="TTS プロファイル" style="-unity-font-style: bold; margin-top: 10px; margin-bottom: 4px;"/>
+                <ui:EnumField label="TTS エンジン" name="tts-engine-field" style="height: 22px;"/>
+                <ui:TextField label="話者ID (speakerId)" placeholder-text="例: coeiroink speaker uuid" name="tts-speaker-field" style="height: 22px;"/>
+                <ui:IntegerField label="スタイルID (styleId)" name="tts-style-field" style="height: 22px;"/>
+            </ui:VisualElement>
+        </ui:ScrollView>
+        <ui:VisualElement name="Footer" style="flex-grow: 0; flex-shrink: 0; flex-direction: column; align-items: center; padding-bottom: 10px;">
+            <ui:VisualElement name="errorlist-container" style="width: 301px; margin-right: auto; margin-left: auto; margin-top: 15px; padding-right: 0; padding-left: 0; align-self: center; justify-content: space-between; align-items: center;"/>
+            <ui:Button text="Export" name="export-button" style="height: 54px; width: 206px; margin-right: auto; margin-left: auto; margin-top: 15px;"/>
+        </ui:VisualElement>
+    </ui:VisualElement>
 </ui:UXML>
