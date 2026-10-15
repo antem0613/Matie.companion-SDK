@@ -1,0 +1,66 @@
+using System;
+using System.Collections.Generic;
+
+namespace Antem0613.MatieCoreSDK
+{
+    /// <summary>
+    /// キャラクターのメタデータ（呼び名・起動ワード・性格設定プロンプト・ポートレート・TTS プロファイル等）を
+    /// プレーンなデータとして受け渡すためのコンテナ。JsonUtility 互換。
+    /// MatieCompanionSDK はこのクラスを JSON 化した TextAsset をキャラクターバンドルに同梱し、
+    /// DesktopAgent はそれを読み取ってキャラクターを構成する。
+    /// </summary>
+    [Serializable]
+    public class CompanionCharacterData
+    {
+        /// <summary>現在のスキーマバージョン。</summary>
+        public const string CurrentSchemaVersion = "1.1";
+
+        public string schemaVersion = CurrentSchemaVersion;
+        public int characterId = 0;
+        public string characterName = "";
+
+        /// <summary>LLM のプロンプト等で使用する呼ばれ方。</summary>
+        public string callName = "";
+        public string personalityPrompt = "";
+
+        /// <summary>ポートレート画像の PNG バイト列を Base64 エンコードしたもの。未設定の場合は空文字。</summary>
+        public string portraitPngBase64 = "";
+
+        /// <summary>TTS エンジン種別の名前（例: "Coeiroink"）。</summary>
+        public string ttsEngine = "Coeiroink";
+        public string ttsSpeakerId = "";
+        public int ttsStyleId = 0;
+
+        /// <summary>
+        /// 音声でキャラクターを呼び出す起動ワード（schemaVersion 1.1 以降）。
+        /// 空の場合、利用側は <see cref="callName"/> から <see cref="WakeWord.CreateDefaults"/> で生成する。
+        /// </summary>
+        public List<WakeWord> wakeWords = new List<WakeWord>();
+
+        /// <summary>
+        /// 有効な起動ワードを返す。<see cref="wakeWords"/> が空の場合は呼び名（未設定なら名前）から既定値を生成する。
+        /// </summary>
+        public List<WakeWord> GetEffectiveWakeWords()
+        {
+            var result = new List<WakeWord>();
+            if (wakeWords != null)
+            {
+                foreach (var wakeWord in wakeWords)
+                {
+                    if (wakeWord != null && !string.IsNullOrWhiteSpace(wakeWord.phrase))
+                    {
+                        result.Add(wakeWord);
+                    }
+                }
+            }
+
+            if (result.Count == 0)
+            {
+                string fallback = string.IsNullOrWhiteSpace(callName) ? characterName : callName;
+                result.AddRange(WakeWord.CreateDefaults(fallback));
+            }
+
+            return result;
+        }
+    }
+}

@@ -1,16 +1,17 @@
 using UnityEngine;
 
 /// <summary>
-/// キャラクタープレハブのルートにアタッチするメタデータコンポーネント。
-/// 情報が不足・未設定でもエラーによって実行が停止しないよう、
-/// 各プロパティは必ずデフォルト値を返す。
+/// キャラクタープレハブのルートにアタッチするメタデータコンポーネント（SDK 側: 編集・プレビュー用）。
+/// Target Model にこのコンポーネントを付与しておくと、CompanionSDK_Exporter ウィンドウが
+/// 既存の値を読み込んでフォームへ反映する（プレビュー用の下書き保存先として機能する）。
 ///
-/// 重要: このファイルは MatieCompanionSDK
-/// (Packages/com.antem0613.matie-companionsdk/Runtime/CompanionDescripter.cs) と
-/// DesktopAgent (Assets/Scripts/Character/CompanionDescripter.cs) の双方に
-/// 同一内容で存在する。AssetBundle はスクリプト参照を GUID で解決するため、
-/// 両ファイルの .meta に記録された guid (4b6655add0c17eb45895280eb64fe6b0) を
-/// 必ず一致させ、フィールドを追加・変更する際は双方に同じ変更を適用すること。
+/// 設計メモ: このコンポーネント自体はエクスポート時に出力される AssetBundle には含まれない。
+/// AssetBundle はスクリプト参照を GUID で解決するため、異なる Unity プロジェクト間で
+/// MonoBehaviour の型を直接共有するのは本質的に脆弱である。そのため、エクスポート時は
+/// このコンポーネント（または UI 入力値）の内容を <see cref="CompanionCharacterData"/>
+/// （MonoBehaviour を継承しないプレーンな JSON 互換データ）として TextAsset に書き出して
+/// バンドルへ同梱し、DesktopAgent 側で読み込み時に自身の CompanionDescripter を新規アタッチして
+/// 設定する方式を採る。
 /// </summary>
 [RequireComponent(typeof(Animator))]
 public class CompanionDescripter : MonoBehaviour

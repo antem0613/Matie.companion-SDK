@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using Antem0613.MatieCoreSDK;
 using UnityEditor;
 using UnityEditor.UIElements;
 using UnityEngine;
@@ -12,6 +13,17 @@ using UnityEngine.UIElements;
 /// エディタウィンドウ。
 /// 出力ファイルは DesktopAgent の persistentDataPath/Characters/&lt;フォルダ名&gt;/character.bundle
 /// に配置することで、既存の CharacterCatalog の自動検出に乗る想定。
+///
+/// シェーダーに関する設計方針（VRChat のアバター用カスタムシェーダーと同様の考え方）:
+/// マテリアルが参照するシェーダー・テクスチャ等は <see cref="CollectDependencyAssetPaths"/> で
+/// 依存関係として収集され、実体（コンパイル済みの値）としてこの AssetBundle 内に同梱される。
+/// Unity の MonoBehaviour スクリプト（C# の型）と異なり、シェーダーはリフレクションによる
+/// 型解決を必要としないため、DesktopAgent 側に同名・同一のシェーダー資産やパッケージが
+/// インストールされている必要はなく、ユーザーが任意にインポートした独自シェーダーでも
+/// そのまま読み込み・描画できる。唯一の実務上の制約は、シェーダーが対象とする
+/// レンダーパイプライン（DesktopAgent は Universal Render Pipeline を使用）が一致していることと、
+/// シェーダーを <c>Shader.Find(name)</c> のようにスクリプトから動的参照していないことである。
+/// エクスポート後の <see cref="VerifyBundleAssets"/> はこれらを検証し、問題があれば警告する。
 /// </summary>
 public class CompanionSDK_Exporter : EditorWindow
 {
@@ -26,6 +38,14 @@ public class CompanionSDK_Exporter : EditorWindow
     private const int PortraitCaptureSize = 512;
     private const int PortraitFinalSize = 150;
     private const string ExportedBundleFileName = "character.bundle";
+    /// <summary>
+    /// バンドル内で companion_data（JSON）に割り当てる固定のアセット名。
+    /// DesktopAgent 側の CompanionDataResolver.CompanionDataAssetName と必ず一致させること
+    /// （文字列の一致のみが必要であり、GUID 等の同期は不要）。
+    /// </summary>
+    private const string CompanionDataAssetName = "companion_data";
+    /// <summary>DesktopAgent が採用しているレンダーパイプライン（Universal Render Pipeline）の RenderPipeline タグ値。</summary>
+    private const string ExpectedRenderPipelineTag = "UniversalPipeline";
 
     private ObjectField m_TargetField;
     private Image m_PortraitImage;
@@ -256,6 +276,7 @@ public class CompanionSDK_Exporter : EditorWindow
         UnityEngine.Object.DestroyImmediate(finalTex);
 
         AssetDatabase.ImportAsset(assetPath, ImportAssetOptions.ForceUpdate);
+        EnsureTextureReadable(assetPath);
         _portraitTexture = AssetDatabase.LoadAssetAtPath<Texture2D>(assetPath);
         UpdatePortraitPreview();
         Validate();
@@ -306,6 +327,7 @@ public class CompanionSDK_Exporter : EditorWindow
         UnityEngine.Object.DestroyImmediate(finalTex);
 
         AssetDatabase.ImportAsset(assetPath, ImportAssetOptions.ForceUpdate);
+        EnsureTextureReadable(assetPath);
         _portraitTexture = AssetDatabase.LoadAssetAtPath<Texture2D>(assetPath);
         if (_portraitTexture == null)
         {
@@ -374,6 +396,73 @@ public class CompanionSDK_Exporter : EditorWindow
             name = name.Replace(c, '_');
         }
         return name;
+    }
+
+    /// <summary>
+    /// インポートされたテクスチャアセットを Read/Write 可能かつ非圧縮フォーマットにする。
+    /// Unity のデフォルトのテクスチャインポート設定では Read/Write が無効化されているほか、
+    /// プラットフォーム用の圧縮フォーマット（DXT 等）が適用される。<c>Texture2D.EncodeToPNG</c> は
+    /// 圧縮フォーマットのテクスチャを直接サポートしないため、ポートレート画像として確実に
+    /// 利用できるよう、ここで明示的に Read/Write と非圧縮を有効化する。
+    /// </summary>
+    private static void EnsureTextureReadable(string assetPath)
+    {
+        var importer = AssetImporter.GetAtPath(assetPath) as TextureImporter;
+        if (importer == null) return;
+
+        bool changed = false;
+        if (!importer.isReadable)
+        {
+            importer.isReadable = true;
+            changed = true;
+        }
+
+        if (importer.textureCompression != TextureImporterCompression.Uncompressed)
+        {
+            importer.textureCompression = TextureImporterCompression.Uncompressed;
+            changed = true;
+        }
+
+        if (changed)
+        {
+            importer.SaveAndReimport();
+        }
+    }
+
+    /// <summary>
+    /// テクスチャを PNG バイト列へエンコードする。<c>Texture2D.EncodeToPNG</c> は圧縮フォーマット
+    /// （DXT 等）のテクスチャを直接サポートしておらず、圧縮テクスチャに対して呼び出すと
+    /// "Unsupported texture format" エラーをログ出力したうえで null を返す。
+    /// このメソッドは、テクスチャの元のフォーマットや Read/Write 設定に関わらず安全に
+    /// エンコードできるよう、GPU 経由（RenderTexture への Blit + ReadPixels）で
+    /// 非圧縮フォーマット（RGBA32）へ一度コピーしてからエンコードする。
+    /// 既存のアセットに対して直接 <c>CompanionDescripter.portrait</c> を割り当てた場合など、
+    /// <see cref="EnsureTextureReadable"/> を経由していないテクスチャに対する保険としても機能する。
+    /// </summary>
+    private static byte[] EncodeTextureToPngSafe(Texture2D source)
+    {
+        if (source == null) return null;
+
+        var rt = RenderTexture.GetTemporary(source.width, source.height, 0, RenderTextureFormat.ARGB32);
+        RenderTexture previousActive = RenderTexture.active;
+        Texture2D uncompressedCopy = null;
+        try
+        {
+            Graphics.Blit(source, rt);
+            RenderTexture.active = rt;
+
+            uncompressedCopy = new Texture2D(source.width, source.height, TextureFormat.RGBA32, false);
+            uncompressedCopy.ReadPixels(new Rect(0, 0, source.width, source.height), 0, 0);
+            uncompressedCopy.Apply();
+
+            return uncompressedCopy.EncodeToPNG();
+        }
+        finally
+        {
+            RenderTexture.active = previousActive;
+            RenderTexture.ReleaseTemporary(rt);
+            if (uncompressedCopy != null) UnityEngine.Object.DestroyImmediate(uncompressedCopy);
+        }
     }
 
     /// <summary>
@@ -499,13 +588,19 @@ public class CompanionSDK_Exporter : EditorWindow
             return;
         }
 
+        string companionDataAssetPath = null;
+
         try
         {
-            if (!WriteDescriptorToPrefab(assetPath))
+            if (!WriteCompanionDataAndStripDescriptor(assetPath, out companionDataAssetPath))
             {
-                EditorUtility.DisplayDialog("エクスポート失敗", "CompanionDescripter の書き込みに失敗しました。", "OK");
+                EditorUtility.DisplayDialog("エクスポート失敗", "キャラクターデータ（companion_data）の書き出しに失敗しました。", "OK");
                 return;
             }
+
+            // DesktopAgent 側で Missing Script が発生した際に原因を特定できるよう、
+            // エクスポート対象ヒエラルキー内の全カスタムスクリプトの GUID を Console に出力する
+            LogAllCustomScriptGuids(assetPath);
 
             string tempDir = Path.Combine(Path.GetTempPath(), "CompanionSDK_Export_" + Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(tempDir);
@@ -515,15 +610,22 @@ public class CompanionSDK_Exporter : EditorWindow
                 // 依存しているマテリアル・シェーダー・テクスチャ等を確実に単一バンドルへ同梱するため、
                 // 依存アセットに付与されている可能性のあるレガシーな AssetBundle 名を一時的にクリアする
                 var dependencyPaths = CollectDependencyAssetPaths(assetPath);
+                dependencyPaths.Add(companionDataAssetPath);
                 var restoreBundleNames = ClearLegacyAssetBundleNames(dependencyPaths);
 
                 AssetBundleManifest manifest;
                 try
                 {
+                    // プレハブのアセット名は Unity の既定（拡張子付きのフルパス）のままにする
+                    // （DesktopAgent 側の ReadMetaFromBundleAsync が ".prefab" で終わる名前を
+                    // 前提に検索しているため、ここを変更すると検出できなくなる）。
+                    // companion_data のみ、固定名 CompanionDataAssetName に正規化する
+                    // （DesktopAgent 側が固定名で直接ロードできるようにするため）。
                     var build = new AssetBundleBuild
                     {
                         assetBundleName = ExportedBundleFileName,
-                        assetNames = new[] { assetPath },
+                        assetNames = new[] { assetPath, companionDataAssetPath },
+                        addressableNames = new[] { string.Empty, CompanionDataAssetName },
                     };
 
                     manifest = BuildPipeline.BuildAssetBundles(
@@ -549,6 +651,10 @@ public class CompanionSDK_Exporter : EditorWindow
                     EditorUtility.DisplayDialog("エクスポート失敗", "ビルド後のバンドルファイルが見つかりません。", "OK");
                     return;
                 }
+
+                // ビルド後のバンドルに実際に含まれるアセット名を Console に出力する（companion_data が
+                // 正しく同梱されているかを直接確認できるようにするための診断ログ）
+                LogBuiltBundleContents(builtBundlePath);
 
                 // マテリアル・シェーダー・テクスチャが実際に同梱されているかを検証する
                 var missingAssetWarnings = VerifyBundleAssets(builtBundlePath);
@@ -589,6 +695,12 @@ public class CompanionSDK_Exporter : EditorWindow
             if (isTemporarySnapshot)
             {
                 AssetDatabase.DeleteAsset(assetPath);
+            }
+
+            // companion_data.json は毎回最新の入力内容から再生成されるため、ビルド後は常に片付ける
+            if (!string.IsNullOrEmpty(companionDataAssetPath))
+            {
+                AssetDatabase.DeleteAsset(companionDataAssetPath);
             }
         }
     }
@@ -741,8 +853,56 @@ public class CompanionSDK_Exporter : EditorWindow
     }
 
     /// <summary>
-    /// ビルド済みバンドルを一時的にロードし、プレハブ内の Renderer が参照するマテリアル・シェーダーが
-    /// 欠落していないかを検証する。問題があれば警告メッセージの一覧を返す（空なら問題なし）。
+    /// ビルド済みバンドルを一時的にロードし、含まれる全アセット名を Console に出力する。
+    /// companion_data（キャラクターデータ JSON）が実際にバンドルへ同梱されているかどうかを
+    /// 直接確認できるようにするための診断ログ。
+    /// </summary>
+    private static void LogBuiltBundleContents(string bundlePath)
+    {
+        AssetBundle bundle = null;
+        try
+        {
+            bundle = AssetBundle.LoadFromFile(bundlePath);
+            if (bundle == null)
+            {
+                Debug.LogWarning($"{nameof(CompanionSDK_Exporter)}: ビルド後バンドルの内容確認のための読み込みに失敗しました: {bundlePath}");
+                return;
+            }
+
+            var assetNames = bundle.GetAllAssetNames();
+            Debug.Log($"{nameof(CompanionSDK_Exporter)}: ビルド後バンドルに含まれるアセット一覧 ({bundlePath}):\n"
+                + string.Join("\n", assetNames));
+
+            bool hasCompanionData = false;
+            foreach (var name in assetNames)
+            {
+                if (name.EndsWith("_companion_data.txt", StringComparison.OrdinalIgnoreCase)
+                    || Path.GetFileNameWithoutExtension(name).Equals(CompanionDataAssetName, StringComparison.OrdinalIgnoreCase))
+                {
+                    hasCompanionData = true;
+                    break;
+                }
+            }
+
+            if (!hasCompanionData)
+            {
+                Debug.LogError($"{nameof(CompanionSDK_Exporter)}: ビルド後バンドルに companion_data が含まれていません。"
+                    + "AssetBundleBuild への companion_data アセットの追加に失敗している可能性があります。");
+            }
+        }
+        finally
+        {
+            bundle?.Unload(true);
+        }
+    }
+
+    /// <summary>
+    /// ビルド済みバンドルを一時的にロードし、含まれるマテリアル・シェーダーが
+    /// 欠落・コンパイルエラーなく同梱されているかを検証する。
+    /// Renderer 経由で参照されているものだけでなく、バンドルに含まれる全 Shader/Material アセットを
+    /// 直接列挙して検証するため、ユーザーが独自にインポートしたカスタムシェーダーが
+    /// Renderer 以外（ParticleSystem、UI 等）からのみ参照されているケースも検出できる。
+    /// 問題があれば警告メッセージの一覧を返す（空なら問題なし）。
     /// </summary>
     private static List<string> VerifyBundleAssets(string bundlePath)
     {
@@ -757,6 +917,44 @@ public class CompanionSDK_Exporter : EditorWindow
                 return warnings;
             }
 
+            // ─ バンドルに含まれる全 Shader アセットを直接検証する（コンパイルエラーの有無） ─
+            foreach (var shader in bundle.LoadAllAssets<Shader>())
+            {
+                if (shader == null) continue;
+
+                if (ShaderUtil.ShaderHasError(shader))
+                {
+                    warnings.Add($"シェーダー '{shader.name}' にコンパイルエラーがあります。Console でエラー内容を確認してください。");
+                }
+            }
+
+            // ─ バンドルに含まれる全 Material アセットを直接検証する
+            //   （Renderer 以外から参照されているマテリアルも含め、取りこぼしなく検出する） ─
+            foreach (var material in bundle.LoadAllAssets<Material>())
+            {
+                if (material == null) continue;
+
+                if (material.shader == null || material.shader.name == "Hidden/InternalErrorShader")
+                {
+                    warnings.Add($"マテリアル '{material.name}' のシェーダーが見つかりません（同梱に失敗している可能性があります）");
+                    continue;
+                }
+
+                // シェーダーアセット自体は実体としてバンドルに同梱されるため、DesktopAgent 側に
+                // 同じパッケージがインストールされていなくても動作する。ただし RenderPipeline タグが
+                // DesktopAgent の採用する URP（UniversalPipeline）と異なる場合は正しく描画されない
+                // 可能性があるため警告する。
+                string renderPipelineTag = material.GetTag("RenderPipeline", true, string.Empty);
+                if (!string.IsNullOrEmpty(renderPipelineTag)
+                    && !string.Equals(renderPipelineTag, ExpectedRenderPipelineTag, StringComparison.OrdinalIgnoreCase))
+                {
+                    warnings.Add(
+                        $"マテリアル '{material.name}' のシェーダーは RenderPipeline='{renderPipelineTag}' 向けです。"
+                        + $"DesktopAgent は Universal Render Pipeline（{ExpectedRenderPipelineTag}）を使用しているため、正しく描画されない可能性があります。");
+                }
+            }
+
+            // ─ プレハブの Renderer 経由でも、マテリアルスロット自体の未設定を検出する ─
             foreach (var assetName in bundle.GetAllAssetNames())
             {
                 if (!assetName.EndsWith(".prefab", StringComparison.OrdinalIgnoreCase)) continue;
@@ -770,16 +968,9 @@ public class CompanionSDK_Exporter : EditorWindow
                     var materials = renderer.sharedMaterials;
                     for (int i = 0; i < materials.Length; i++)
                     {
-                        var material = materials[i];
-                        if (material == null)
+                        if (materials[i] == null)
                         {
                             warnings.Add($"{renderer.gameObject.name} のマテリアルスロット[{i}]が未設定です");
-                            continue;
-                        }
-
-                        if (material.shader == null || material.shader.name == "Hidden/InternalErrorShader")
-                        {
-                            warnings.Add($"{renderer.gameObject.name} のマテリアル '{material.name}' のシェーダーが見つかりません");
                         }
                     }
                 }
@@ -798,41 +989,144 @@ public class CompanionSDK_Exporter : EditorWindow
     }
 
     /// <summary>
-    /// プレハブアセットに CompanionDescripter をアタッチ（または取得）し、
-    /// SerializedObject 経由で入力内容を書き込んで保存する。
+    /// エクスポート対象プレハブのヒエラルキー内にある、組み込み型ではない全カスタムスクリプト
+    /// （MonoBehaviour）について、スクリプト名・アセットパス・GUID を Console に一覧出力する。
+    /// CompanionDescripter は companion_data（JSON）経由で受け渡されるためバンドルには含まれないが、
+    /// VRM/uLipSync 等、他のカスタムスクリプトが DesktopAgent 側で Missing Script になった場合は、
+    /// この一覧と DesktopAgent プロジェクト側の対応スクリプトの GUID を突き合わせることで
+    /// どのコンポーネントが原因かを特定できる。
     /// </summary>
-    private bool WriteDescriptorToPrefab(string assetPath)
+    private static void LogAllCustomScriptGuids(string assetPath)
     {
+        GameObject prefab = AssetDatabase.LoadAssetAtPath<GameObject>(assetPath);
+        if (prefab == null) return;
+
+        var lines = new List<string>();
+        foreach (var behaviour in prefab.GetComponentsInChildren<MonoBehaviour>(true))
+        {
+            if (behaviour == null) continue;
+
+            var script = MonoScript.FromMonoBehaviour(behaviour);
+            if (script == null) continue;
+
+            string scriptAssetPath = AssetDatabase.GetAssetPath(script);
+            AssetDatabase.TryGetGUIDAndLocalFileIdentifier(script, out string guid, out long _);
+
+            lines.Add($"  - GameObject '{behaviour.gameObject.name}' : {behaviour.GetType().FullName} "
+                + $"(guid={guid}, path={scriptAssetPath})");
+        }
+
+        if (lines.Count == 0)
+        {
+            Debug.Log($"{nameof(CompanionSDK_Exporter)}: カスタムスクリプト（MonoBehaviour）はヒエラルキー内に見つかりませんでした: {assetPath}");
+            return;
+        }
+
+        Debug.Log(
+            $"{nameof(CompanionSDK_Exporter)}: エクスポート対象ヒエラルキー内のカスタムスクリプト一覧 ({assetPath}):\n"
+            + string.Join("\n", lines)
+            + "\n\nDesktopAgent 側でこのバンドルの読み込み時に Missing Script が発生する場合は、"
+            + "上記 GUID のいずれかが DesktopAgent プロジェクト内の対応スクリプトの GUID と一致していません。"
+            + "対応する .cs.meta の guid を比較・同期してください（CompanionDescripter 自体は対象外）。");
+    }
+
+    /// <summary>
+    /// プレハブ内に CompanionDescripter が残っている場合は取り除き（バンドルに含めないため）、
+    /// 現在の入力内容から <see cref="CompanionCharacterData"/> を作成して JSON の TextAsset として
+    /// 書き出す。MonoBehaviour の型を直接バンドルへ含めると、SDK プロジェクトと DesktopAgent
+    /// プロジェクトのスクリプト GUID が完全に一致しない限り「Missing Script」になり得るため、
+    /// 代わりに JSON（プレーンテキスト）としてデータを受け渡す。
+    /// DesktopAgent 側は読み込み時にこの JSON を解析し、自身の CompanionDescripter を
+    /// 新規にアタッチしてデータを設定する。
+    /// </summary>
+    /// <param name="assetPath">プレハブアセットのパス。</param>
+    /// <param name="companionDataAssetPath">書き出した JSON アセットのパス（成功時）。</param>
+    private bool WriteCompanionDataAndStripDescriptor(string assetPath, out string companionDataAssetPath)
+    {
+        companionDataAssetPath = null;
+
+        // 1. プレハブ内に CompanionDescripter が残っている場合は取り除く
         GameObject editableRoot = PrefabUtility.LoadPrefabContents(assetPath);
         if (editableRoot == null) return false;
 
         try
         {
-            var descriptor = editableRoot.GetComponent<CompanionDescripter>();
-            if (descriptor == null) descriptor = editableRoot.AddComponent<CompanionDescripter>();
-
-            var so = new SerializedObject(descriptor);
-            string nameValue = m_NameField?.value ?? string.Empty;
-            so.FindProperty("characterName").stringValue = nameValue;
-            // 呼び名フォームは名前フォームと同一の役割のため、同じ値を書き込む
-            so.FindProperty("callName").stringValue = nameValue;
-            so.FindProperty("personalityPrompt").stringValue = m_PersonalityField?.value ?? string.Empty;
-            so.FindProperty("portrait").objectReferenceValue = _portraitTexture;
-
-            var ttsProp = so.FindProperty("ttsProfile");
-            var engineValue = (CompanionDescripter.TtsEngine)(m_TtsEngineField?.value ?? CompanionDescripter.TtsEngine.Coeiroink);
-            ttsProp.FindPropertyRelative("engine").enumValueIndex = (int)engineValue;
-            ttsProp.FindPropertyRelative("speakerId").stringValue = m_TtsSpeakerField?.value ?? string.Empty;
-            ttsProp.FindPropertyRelative("styleId").intValue = m_TtsStyleField?.value ?? 0;
-
-            so.ApplyModifiedPropertiesWithoutUndo();
+            var existingDescriptor = editableRoot.GetComponent<CompanionDescripter>();
+            if (existingDescriptor != null)
+            {
+                UnityEngine.Object.DestroyImmediate(existingDescriptor, true);
+            }
 
             PrefabUtility.SaveAsPrefabAsset(editableRoot, assetPath);
-            return true;
         }
         finally
         {
             PrefabUtility.UnloadPrefabContents(editableRoot);
         }
+
+        // 2. 現在の入力内容から CompanionCharacterData を作成する
+        string nameValue = m_NameField?.value ?? string.Empty;
+        var engineValue = (CompanionDescripter.TtsEngine)(m_TtsEngineField?.value ?? CompanionDescripter.TtsEngine.Coeiroink);
+
+        string portraitBase64 = string.Empty;
+        if (_portraitTexture != null)
+        {
+            try
+            {
+                var pngBytes = EncodeTextureToPngSafe(_portraitTexture);
+                if (pngBytes != null) portraitBase64 = Convert.ToBase64String(pngBytes);
+            }
+            catch (Exception ex)
+            {
+                Debug.LogWarning($"{nameof(CompanionSDK_Exporter)}: ポートレートのエンコードに失敗しました。{ex.Message}");
+            }
+        }
+
+        var data = new CompanionCharacterData
+        {
+            schemaVersion = CompanionCharacterData.CurrentSchemaVersion,
+            characterId = 0, // characterId は DesktopAgent 側で未使用IDへ自動割り当てされる
+            characterName = nameValue,
+            // 呼び名フォームは名前フォームと同一の役割のため、同じ値を書き込む
+            callName = nameValue,
+            personalityPrompt = m_PersonalityField?.value ?? string.Empty,
+            portraitPngBase64 = portraitBase64,
+            ttsEngine = engineValue.ToString(),
+            ttsSpeakerId = m_TtsSpeakerField?.value ?? string.Empty,
+            ttsStyleId = m_TtsStyleField?.value ?? 0,
+            // TODO: 起動ワードの入力 UI を追加するまでは、名前から既定値（英字のみなら en、それ以外は ja）を生成する
+            wakeWords = WakeWord.CreateDefaults(nameValue),
+        };
+
+        // 3. JSON として書き出し、TextAsset としてインポートする。
+        // 拡張子は常に TextAsset として認識される .txt を使用する（.json は Unity バージョンや
+        // 設定によって認識が揺れる可能性があるため、確実性を優先する）。
+        string json = JsonUtility.ToJson(data, prettyPrint: true);
+        string dir = Path.GetDirectoryName(assetPath)?.Replace('\\', '/') ?? GeneratedAssetsFolder;
+        string baseName = Path.GetFileNameWithoutExtension(assetPath);
+        companionDataAssetPath = $"{dir}/{baseName}_companion_data.txt";
+
+        try
+        {
+            File.WriteAllText(companionDataAssetPath, json);
+        }
+        catch (Exception ex)
+        {
+            Debug.LogError($"{nameof(CompanionSDK_Exporter)}: companion_data の書き出しに失敗しました。{ex.Message}");
+            companionDataAssetPath = null;
+            return false;
+        }
+
+        AssetDatabase.ImportAsset(companionDataAssetPath, ImportAssetOptions.ForceUpdate);
+        var importedTextAsset = AssetDatabase.LoadAssetAtPath<TextAsset>(companionDataAssetPath);
+        if (importedTextAsset == null)
+        {
+            Debug.LogError($"{nameof(CompanionSDK_Exporter)}: companion_data の TextAsset としてのインポートに失敗しました: {companionDataAssetPath}");
+            companionDataAssetPath = null;
+            return false;
+        }
+
+        Debug.Log($"{nameof(CompanionSDK_Exporter)}: companion_data を書き出しました: {companionDataAssetPath}\n{json}");
+        return true;
     }
 }

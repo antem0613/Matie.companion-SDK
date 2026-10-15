@@ -1,6 +1,8 @@
 {
     "name": "Antem0613.MatieCompanionSDK",
-    "references": [],
+    "references": [
+        "Antem0613.MatieCoreSDK"
+    ],
     "includePlatforms": [],
     "excludePlatforms": []
 }
