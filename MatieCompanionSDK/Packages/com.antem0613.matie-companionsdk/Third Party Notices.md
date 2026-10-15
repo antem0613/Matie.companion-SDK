@@ -1,16 +1,12 @@
 This package contains third-party software components governed by the license(s) indicated below:
 ---------
 
-Component Name: [provide component name]
+Component Name: Vosk model vocabulary (vosk-model-small-ja-0.22)
 
-License Type: [Provide license type, i.e. "MIT", "Apache 2.0"]
+Files: Editor/Vocabulary/ja.txt
 
-[Provide License Details]
+License Type: Apache 2.0
 
----------
-Component Name: [provide component name]
-
-License Type: [Provide license type, i.e. "MIT", "Apache 2.0"]
-
-[Provide License Details]
-
+The word list is extracted from graph/words.txt of the Vosk Japanese small model (https://alphacephei.com/vosk/models)
+and is used only to validate wake words in the editor. Copyright Alpha Cephei Inc.
+Licensed under the Apache License, Version 2.0 (http://www.apache.org/licenses/LICENSE-2.0).

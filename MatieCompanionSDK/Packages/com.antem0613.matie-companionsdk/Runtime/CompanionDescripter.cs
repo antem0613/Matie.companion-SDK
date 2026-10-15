@@ -54,6 +54,9 @@ public class CompanionDescripter : MonoBehaviour
     /// <summary>キャラクターが使用する TTS プロファイル。</summary>
     [SerializeField] private TtsProfile ttsProfile = new TtsProfile();
 
+    /// <summary>音声でキャラクターを呼び出す起動ワード（言語ごと）。空の場合は呼び名から生成される。</summary>
+    [SerializeField] private System.Collections.Generic.List<Antem0613.MatieCoreSDK.WakeWord> wakeWords = new System.Collections.Generic.List<Antem0613.MatieCoreSDK.WakeWord>();
+
     /// <summary>
     /// キャラクターの表示名。未設定の場合は GameObject 名を返す。
     /// </summary>

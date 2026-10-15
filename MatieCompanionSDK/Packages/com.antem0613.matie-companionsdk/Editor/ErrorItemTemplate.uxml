@@ -1,6 +1,6 @@
 <ui:UXML xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:ui="UnityEngine.UIElements" xmlns:uie="UnityEditor.UIElements" noNamespaceSchemaLocation="../../../UIElementsSchema/UIElements.xsd" editor-extension-mode="False">
-    <ui:VisualElement style="flex-grow: 1; aspect-ratio: auto; height: 60px; width: 450px; min-width: 100%; min-height: auto; color: rgb(27, 27, 27); opacity: 1; background-color: rgb(168, 168, 168); margin-right: auto; margin-left: auto; flex-direction: row; padding-bottom: 0; margin-bottom: 5px;">
-        <ui:Image source="project://database/Resources/unity_builtin_extra?fileID=10912&amp;guid=0000000000000000f000000000000000&amp;type=0#Knob" tint-color="rgb(255, 255, 255)" name="error-level"/>
-        <ui:Label text="Label" name="error-message" style="height: auto; width: auto; margin-top: auto; margin-bottom: auto; font-size: 14px; -unity-text-align: upper-center;"/>
+    <ui:VisualElement style="flex-grow: 1; min-height: 40px; color: rgb(27, 27, 27); opacity: 1; background-color: rgb(168, 168, 168); flex-direction: row; align-items: center; padding-top: 4px; padding-right: 8px; padding-bottom: 4px; padding-left: 4px; margin-bottom: 5px;">
+        <ui:Image source="project://database/Resources/unity_builtin_extra?fileID=10912&amp;guid=0000000000000000f000000000000000&amp;type=0#Knob" tint-color="rgb(255, 255, 255)" name="error-level" style="width: 24px; height: 24px; flex-shrink: 0; margin-right: 6px;"/>
+        <ui:Label text="Label" name="error-message" style="flex-grow: 1; flex-shrink: 1; min-width: 0; white-space: normal; font-size: 13px; -unity-text-align: middle-left;"/>
     </ui:VisualElement>
 </ui:UXML>

@@ -50,6 +50,9 @@ public class CompanionSDK_Exporter : EditorWindow
     private ObjectField m_TargetField;
     private Image m_PortraitImage;
     private TextField m_NameField;
+    private TextField m_CallNameField;
+    private VisualElement m_WakeWordList;
+    private Button m_AddWakeWordButton;
     private TextField m_PersonalityField;
     private EnumField m_TtsEngineField;
     private TextField m_TtsSpeakerField;
@@ -61,6 +64,8 @@ public class CompanionSDK_Exporter : EditorWindow
     [SerializeField] private GameObject _target;
     [SerializeField] private Texture2D _portraitTexture;
     [SerializeField] private string _nameValue = string.Empty;
+    [SerializeField] private string _callNameValue = string.Empty;
+    [SerializeField] private List<WakeWord> _wakeWords = new List<WakeWord>();
     [SerializeField] private string _personalityValue = string.Empty;
     [SerializeField] private CompanionDescripter.TtsEngine _ttsEngineValue = CompanionDescripter.TtsEngine.Coeiroink;
     [SerializeField] private string _ttsSpeakerValue = string.Empty;
@@ -107,6 +112,9 @@ public class CompanionSDK_Exporter : EditorWindow
         m_TargetField = root.Q<ObjectField>("target-model-field");
         m_PortraitImage = root.Q<Image>("portrait-image");
         m_NameField = root.Q<TextField>("name-field");
+        m_CallNameField = root.Q<TextField>("call-name-field");
+        m_WakeWordList = root.Q<VisualElement>("wake-word-list");
+        m_AddWakeWordButton = root.Q<Button>("add-wake-word-button");
         m_PersonalityField = root.Q<TextField>("personality-field");
         m_TtsEngineField = root.Q<EnumField>("tts-engine-field");
         m_TtsSpeakerField = root.Q<TextField>("tts-speaker-field");
@@ -123,6 +131,8 @@ public class CompanionSDK_Exporter : EditorWindow
 
         if (m_TargetField != null) m_TargetField.RegisterValueChangedCallback(OnTargetChanged);
         if (m_NameField != null) m_NameField.RegisterValueChangedCallback(evt => { _nameValue = evt.newValue; Validate(); });
+        if (m_CallNameField != null) m_CallNameField.RegisterValueChangedCallback(evt => { _callNameValue = evt.newValue; Validate(); });
+        if (m_AddWakeWordButton != null) m_AddWakeWordButton.clicked += OnAddWakeWordClicked;
         if (m_PersonalityField != null) m_PersonalityField.RegisterValueChangedCallback(evt => { _personalityValue = evt.newValue; Validate(); });
         if (m_TtsEngineField != null) m_TtsEngineField.RegisterValueChangedCallback(evt => _ttsEngineValue = (CompanionDescripter.TtsEngine)evt.newValue);
         if (m_TtsSpeakerField != null) m_TtsSpeakerField.RegisterValueChangedCallback(evt => { _ttsSpeakerValue = evt.newValue; Validate(); });
@@ -156,7 +166,8 @@ public class CompanionSDK_Exporter : EditorWindow
             if (_target != null)
             {
                 _nameValue = _target.name;
-                m_NameField?.SetValueWithoutNotify(_nameValue);
+                _wakeWords = WakeWord.CreateDefaults(_target.name);
+                ApplyValuesToFields();
             }
         }
 
@@ -168,7 +179,21 @@ public class CompanionSDK_Exporter : EditorWindow
         var so = new SerializedObject(descriptor);
 
         _nameValue = so.FindProperty("characterName")?.stringValue ?? string.Empty;
+        _callNameValue = so.FindProperty("callName")?.stringValue ?? string.Empty;
         _personalityValue = so.FindProperty("personalityPrompt")?.stringValue ?? string.Empty;
+
+        _wakeWords = new List<WakeWord>();
+        var wakeWordsProp = so.FindProperty("wakeWords");
+        if (wakeWordsProp != null && wakeWordsProp.isArray)
+        {
+            for (int i = 0; i < wakeWordsProp.arraySize; i++)
+            {
+                var element = wakeWordsProp.GetArrayElementAtIndex(i);
+                _wakeWords.Add(new WakeWord(
+                    element.FindPropertyRelative("language")?.stringValue ?? WakeWord.LanguageJapanese,
+                    element.FindPropertyRelative("phrase")?.stringValue ?? string.Empty));
+            }
+        }
 
         var ttsProp = so.FindProperty("ttsProfile");
         if (ttsProp != null)
@@ -195,6 +220,8 @@ public class CompanionSDK_Exporter : EditorWindow
     private void ResetFieldsToDefault()
     {
         _nameValue = string.Empty;
+        _callNameValue = string.Empty;
+        _wakeWords = new List<WakeWord>();
         _personalityValue = string.Empty;
         _ttsEngineValue = CompanionDescripter.TtsEngine.Coeiroink;
         _ttsSpeakerValue = string.Empty;
@@ -211,6 +238,8 @@ public class CompanionSDK_Exporter : EditorWindow
     private void ApplyValuesToFields()
     {
         m_NameField?.SetValueWithoutNotify(_nameValue);
+        m_CallNameField?.SetValueWithoutNotify(_callNameValue);
+        RebuildWakeWordList();
         m_PersonalityField?.SetValueWithoutNotify(_personalityValue);
         m_TtsEngineField?.SetValueWithoutNotify(_ttsEngineValue);
         m_TtsSpeakerField?.SetValueWithoutNotify(_ttsSpeakerValue);
@@ -222,6 +251,171 @@ public class CompanionSDK_Exporter : EditorWindow
     {
         if (m_PortraitImage == null) return;
         m_PortraitImage.image = _portraitTexture;
+    }
+
+    // ─── Wake words ────────────────────────────────────────────────────────────
+
+    private static readonly List<string> WakeWordLanguages = new List<string> { WakeWord.LanguageJapanese, WakeWord.LanguageEnglish };
+
+    private void OnAddWakeWordClicked()
+    {
+        string baseName = string.IsNullOrWhiteSpace(_callNameValue) ? _nameValue : _callNameValue;
+        _wakeWords.Add(new WakeWord(WakeWord.GuessLanguage(baseName), string.Empty));
+        RebuildWakeWordList();
+        Validate();
+    }
+
+    /// <summary>
+    /// 起動ワードの入力行（言語・語句・認識プレビュー・削除ボタン）を作り直す。
+    /// 語句の入力中は行を作り直さず、プレビューのみ更新する（フォーカスを維持するため）。
+    /// </summary>
+    private void RebuildWakeWordList()
+    {
+        if (m_WakeWordList == null) return;
+        m_WakeWordList.Clear();
+
+        for (int i = 0; i < _wakeWords.Count; i++)
+        {
+            int index = i;
+            var wakeWord = _wakeWords[index] ?? new WakeWord();
+            _wakeWords[index] = wakeWord;
+
+            var row = new VisualElement();
+            row.style.flexDirection = FlexDirection.Row;
+            row.style.alignItems = Align.Center;
+            row.style.marginBottom = 2;
+
+            var languageField = new DropdownField(WakeWordLanguages,
+                WakeWordLanguages.Contains(wakeWord.language) ? wakeWord.language : WakeWord.LanguageJapanese);
+            languageField.style.width = 60;
+            languageField.style.flexShrink = 0;
+
+            var phraseField = new TextField { value = wakeWord.phrase ?? string.Empty };
+            phraseField.style.flexGrow = 1;
+            phraseField.style.flexShrink = 1;
+            phraseField.style.flexBasis = 0;
+            phraseField.style.minWidth = 80;
+
+            // ウィンドウ幅に合わせて縮み、収まらない場合は折り返す
+            var previewLabel = new Label();
+            previewLabel.style.flexGrow = 1;
+            previewLabel.style.flexShrink = 1;
+            previewLabel.style.flexBasis = 0;
+            previewLabel.style.minWidth = 0;
+            previewLabel.style.marginLeft = 6;
+            previewLabel.style.whiteSpace = WhiteSpace.Normal;
+
+            var removeButton = new Button(() =>
+            {
+                _wakeWords.RemoveAt(index);
+                RebuildWakeWordList();
+                Validate();
+            }) { text = "×" };
+            removeButton.style.flexShrink = 0;
+
+            languageField.RegisterValueChangedCallback(evt =>
+            {
+                wakeWord.language = evt.newValue;
+                UpdateWakeWordPreview(previewLabel, wakeWord);
+                Validate();
+            });
+            phraseField.RegisterValueChangedCallback(evt =>
+            {
+                wakeWord.phrase = evt.newValue;
+                UpdateWakeWordPreview(previewLabel, wakeWord);
+                Validate();
+            });
+
+            row.Add(languageField);
+            row.Add(phraseField);
+            row.Add(previewLabel);
+            row.Add(removeButton);
+            m_WakeWordList.Add(row);
+
+            UpdateWakeWordPreview(previewLabel, wakeWord);
+        }
+    }
+
+    private static void UpdateWakeWordPreview(Label label, WakeWord wakeWord)
+    {
+        var result = WakeWordValidator.Validate(wakeWord);
+        label.text = result.Preview;
+        label.tooltip = result.Message ?? string.Empty;
+        label.style.color = result.Severity switch
+        {
+            WakeWordValidator.Severity.Error => new Color(0.9f, 0.3f, 0.3f),
+            WakeWordValidator.Severity.Warning => new Color(0.9f, 0.75f, 0.2f),
+            _ => new StyleColor(StyleKeyword.Null),
+        };
+    }
+
+    /// <summary>
+    /// 出力時に使用する呼び名（未入力なら名前）。
+    /// </summary>
+    private string GetEffectiveCallName()
+    {
+        string callName = m_CallNameField?.value ?? _callNameValue;
+        return string.IsNullOrWhiteSpace(callName) ? (m_NameField?.value ?? _nameValue ?? string.Empty) : callName.Trim();
+    }
+
+    /// <summary>
+    /// 出力する起動ワード。空欄の行は除外し、1つもない場合は呼び名から既定値を生成する。
+    /// </summary>
+    private List<WakeWord> BuildExportWakeWords(out bool isGenerated)
+    {
+        var result = new List<WakeWord>();
+        var seen = new HashSet<string>();
+        foreach (var wakeWord in _wakeWords)
+        {
+            if (wakeWord == null || string.IsNullOrWhiteSpace(wakeWord.phrase)) continue;
+
+            string language = string.IsNullOrWhiteSpace(wakeWord.language) ? WakeWord.LanguageJapanese : wakeWord.language;
+            string phrase = wakeWord.phrase.Trim();
+            if (!seen.Add($"{language}\n{WakeWordVocabulary.ToGrammarKey(phrase)}")) continue;
+
+            result.Add(new WakeWord(language, phrase));
+        }
+
+        isGenerated = result.Count == 0;
+        if (isGenerated)
+        {
+            result.AddRange(WakeWord.CreateDefaults(GetEffectiveCallName()));
+        }
+
+        return result;
+    }
+
+    private void ValidateWakeWords(List<ErrorContent> errors, ref bool hasCritical)
+    {
+        var wakeWords = BuildExportWakeWords(out bool isGenerated);
+        if (wakeWords.Count == 0)
+        {
+            errors.Add(new ErrorContent("起動ワードがありません（音声で呼び出せません）", ErrorLevel.Warning));
+            return;
+        }
+
+        if (isGenerated)
+        {
+            errors.Add(new ErrorContent($"起動ワードが未設定のため、呼び名「{wakeWords[0].phrase}」（{wakeWords[0].language}）を使用します", ErrorLevel.Warning));
+        }
+
+        int usableCount = 0;
+        foreach (var wakeWord in wakeWords)
+        {
+            var result = WakeWordValidator.Validate(wakeWord);
+            if (result.Severity != WakeWordValidator.Severity.Error) usableCount++;
+            if (result.Message == null) continue;
+
+            // 自動生成した起動ワードは利用者が入力したものではないため、出力を止めない
+            bool isCritical = result.Severity == WakeWordValidator.Severity.Error && !isGenerated;
+            errors.Add(new ErrorContent(result.Message, isCritical ? ErrorLevel.Critical : ErrorLevel.Warning));
+            hasCritical |= isCritical;
+        }
+
+        if (usableCount == 0 && isGenerated)
+        {
+            errors.Add(new ErrorContent("音声で呼び出せる起動ワードがありません。起動ワードを追加してください", ErrorLevel.Warning));
+        }
     }
 
     // ─── Portrait: capture from scene camera ──────────────────────────────────
@@ -524,6 +718,8 @@ public class CompanionSDK_Exporter : EditorWindow
 
             if (string.IsNullOrWhiteSpace(m_TtsSpeakerField?.value))
                 errors.Add(new ErrorContent("TTS の話者ID (speakerId) が未入力です", ErrorLevel.Warning));
+
+            ValidateWakeWords(errors, ref hasCritical);
         }
 
         if (errors.Count == 0)
@@ -706,12 +902,14 @@ public class CompanionSDK_Exporter : EditorWindow
     }
 
     /// <summary>
-    /// ターゲットからビルド対象のプレハブアセットパスを解決する。
-    /// ・プロジェクトのプレハブアセット（Model Prefab を除く）を直接指定した場合はそのまま使用する。
+    /// ターゲットからビルド対象のプレハブアセットパスを解決する。返すのは常にビルド専用の一時プレハブで、
+    /// 以降の処理（CompanionDescripter の除去など）で元のアセットやシーン上のオブジェクトを変更しない。
+    /// ・プロジェクトのプレハブアセット（Model Prefab を除く）を直接指定した場合は、一時フォルダへ複製する
+    ///   （元アセットを直接書き換えると、CompanionDescripter が失われるうえ、Inspector で表示中の
+    ///   オブジェクトが再インポートで破棄され MissingReferenceException の原因になるため）。
     /// ・ヒエラルキー上のオブジェクトの場合は、プレハブ化されているかどうかを問わず、
-    ///   シーンで見た目や機能を調整した「現在の状態」をそのまま新規の一時プレハブとしてスナップショットし、
-    ///   それをビルドに使用する（既存のプレハブアセットへの Apply は行わないため、
-    ///   Model Prefab のインスタンスでも安全に扱える。元の対象や既存アセットは一切変更しない）。
+    ///   シーンで見た目や機能を調整した「現在の状態」をそのまま新規の一時プレハブとしてスナップショットする
+    ///   （既存のプレハブアセットへの Apply は行わないため、Model Prefab のインスタンスでも安全に扱える）。
     /// </summary>
     private string ResolveOrSnapshotPrefabAssetPath(GameObject target, out string errorMessage, out bool isTemporarySnapshot)
     {
@@ -719,7 +917,7 @@ public class CompanionSDK_Exporter : EditorWindow
         isTemporarySnapshot = false;
         if (target == null) return null;
 
-        // プロジェクトのプレハブアセットを直接指定している場合はそのまま使用する
+        // プロジェクトのプレハブアセットを直接指定している場合は、一時プレハブとして複製して使用する
         string directAssetPath = AssetDatabase.GetAssetPath(target);
         if (!string.IsNullOrEmpty(directAssetPath))
         {
@@ -728,7 +926,16 @@ public class CompanionSDK_Exporter : EditorWindow
                 errorMessage = "指定されたアセットはインポートされたモデル(Model Prefab)です。シーンに配置し、見た目や機能を調整したうえで Target Model に指定してください。";
                 return null;
             }
-            return directAssetPath;
+
+            string copyPath = GenerateSnapshotAssetPath(target.name);
+            if (!AssetDatabase.CopyAsset(directAssetPath, copyPath))
+            {
+                errorMessage = $"プレハブの複製に失敗しました: {directAssetPath}";
+                return null;
+            }
+
+            isTemporarySnapshot = true;
+            return copyPath;
         }
 
         if (!target.scene.IsValid())
@@ -755,12 +962,7 @@ public class CompanionSDK_Exporter : EditorWindow
     {
         errorMessage = null;
 
-        const string snapshotDir = "Assets/CompanionSDKGenerated/ExportSnapshots";
-        Directory.CreateDirectory(snapshotDir);
-        AssetDatabase.Refresh();
-
-        string baseName = SanitizeFileName(!string.IsNullOrWhiteSpace(m_NameField?.value) ? m_NameField.value : target.name);
-        string assetPath = AssetDatabase.GenerateUniqueAssetPath($"{snapshotDir}/{baseName}.prefab");
+        string assetPath = GenerateSnapshotAssetPath(target.name);
 
         GameObject savedPrefab;
         try
@@ -783,6 +985,19 @@ public class CompanionSDK_Exporter : EditorWindow
         }
 
         return assetPath;
+    }
+
+    /// <summary>
+    /// ビルド専用の一時プレハブの保存先パスを生成する（フォルダがなければ作成する）。
+    /// </summary>
+    private string GenerateSnapshotAssetPath(string fallbackName)
+    {
+        const string snapshotDir = "Assets/CompanionSDKGenerated/ExportSnapshots";
+        Directory.CreateDirectory(snapshotDir);
+        AssetDatabase.Refresh();
+
+        string baseName = SanitizeFileName(!string.IsNullOrWhiteSpace(m_NameField?.value) ? m_NameField.value : fallbackName);
+        return AssetDatabase.GenerateUniqueAssetPath($"{snapshotDir}/{baseName}.prefab");
     }
 
     /// <summary>
@@ -1087,15 +1302,13 @@ public class CompanionSDK_Exporter : EditorWindow
             schemaVersion = CompanionCharacterData.CurrentSchemaVersion,
             characterId = 0, // characterId は DesktopAgent 側で未使用IDへ自動割り当てされる
             characterName = nameValue,
-            // 呼び名フォームは名前フォームと同一の役割のため、同じ値を書き込む
-            callName = nameValue,
+            callName = GetEffectiveCallName(),
             personalityPrompt = m_PersonalityField?.value ?? string.Empty,
             portraitPngBase64 = portraitBase64,
             ttsEngine = engineValue.ToString(),
             ttsSpeakerId = m_TtsSpeakerField?.value ?? string.Empty,
             ttsStyleId = m_TtsStyleField?.value ?? 0,
-            // TODO: 起動ワードの入力 UI を追加するまでは、名前から既定値（英字のみなら en、それ以外は ja）を生成する
-            wakeWords = WakeWord.CreateDefaults(nameValue),
+            wakeWords = BuildExportWakeWords(out _),
         };
 
         // 3. JSON として書き出し、TextAsset としてインポートする。

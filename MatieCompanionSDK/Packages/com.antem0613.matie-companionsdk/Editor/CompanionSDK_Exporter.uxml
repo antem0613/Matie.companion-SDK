@@ -7,6 +7,7 @@
                 <ui:Image scale-mode="ScaleToFit" name="portrait-image" style="height: 150px; width: 150px; align-items: flex-start; left: 0; align-self: auto; background-color: rgb(173, 173, 173);"/>
                 <ui:VisualElement style="flex-grow: 1;">
                     <ui:TextField label="名前" placeholder-text="filler text" name="name-field" style="flex-direction: column; justify-content: space-around; margin-right: 5px; margin-left: 5px; height: 43px;"/>
+                    <ui:TextField label="呼び名" placeholder-text="未入力の場合は名前を使用" name="call-name-field" tooltip="LLM の会話などで使われる呼ばれ方" style="flex-direction: column; justify-content: space-around; margin-right: 5px; margin-left: 5px; height: 43px;"/>
                     <ui:VisualElement style="flex-grow: 1; flex-direction: row; align-items: center; justify-content: center; align-self: center; padding-top: 20px; padding-bottom: 20px; width: 163px;">
                         <ui:Button text="カメラから作成" name="capture-portrait-button" style="width: 50%; -unity-text-align: middle-center; white-space: normal; height: 100%; margin-right: 1%; margin-left: 1%;"/>
                         <ui:Button text="ファイルを読み込む" name="load-portrait-button" style="width: 50%; height: 100%; white-space: normal; -unity-text-align: middle-center;"/>
@@ -19,10 +20,13 @@
                 <ui:EnumField label="TTS エンジン" name="tts-engine-field" style="height: 22px;"/>
                 <ui:TextField label="話者ID (speakerId)" placeholder-text="例: coeiroink speaker uuid" name="tts-speaker-field" style="height: 22px;"/>
                 <ui:IntegerField label="スタイルID (styleId)" name="tts-style-field" style="height: 22px;"/>
+                <ui:Label text="起動ワード" tooltip="音声でキャラクターを呼び出すための言葉。言語ごとの音声認識モデルで検出されます" style="-unity-font-style: bold; margin-top: 10px; margin-bottom: 4px;"/>
+                <ui:VisualElement name="wake-word-list"/>
+                <ui:Button text="起動ワードを追加" name="add-wake-word-button" style="align-self: flex-start; margin-top: 4px;"/>
             </ui:VisualElement>
         </ui:ScrollView>
         <ui:VisualElement name="Footer" style="flex-grow: 0; flex-shrink: 0; flex-direction: column; align-items: center; padding-bottom: 10px;">
-            <ui:VisualElement name="errorlist-container" style="width: 301px; margin-right: auto; margin-left: auto; margin-top: 15px; padding-right: 0; padding-left: 0; align-self: center; justify-content: space-between; align-items: center;"/>
+            <ui:ScrollView name="errorlist-container" horizontal-scroller-visibility="Hidden" style="align-self: center; width: 95%; max-width: 600px; max-height: 200px; margin-top: 15px; padding-right: 0; padding-left: 0; justify-content: space-between; align-items: stretch;"/>
             <ui:Button text="Export" name="export-button" style="height: 54px; width: 206px; margin-right: auto; margin-left: auto; margin-top: 15px;"/>
         </ui:VisualElement>
     </ui:VisualElement>
