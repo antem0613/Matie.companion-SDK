@@ -15,7 +15,9 @@
 /[Uu]ser[Ss]ettings/
 *.log
 /Packages/*
-!com.antem0613*
+!/Packages/com.antem0613*
+!/Packages/manifest.json
+!/Packages/packages-lock.json
 
 # By default unity supports Blender asset imports, *.blend1 blender files do not need to be commited to version control.
 *.blend1
@@ -106,3 +108,20 @@ InitTestScene*.unity*
 
 # Auto-generated cache in Assets folder
 /[Aa]ssets/[Ss]ceneDependencyCache*
+
+# Companion SDK exporter outputs (regenerated on every export)
+/[Aa]ssets/[Ee]xports/
+/[Aa]ssets/[Ee]xports.meta
+/[Aa]ssets/CompanionSDKGenerated/Portraits/*
+/[Aa]ssets/CompanionSDKGenerated/ExportSnapshots/*
+
+# NuGetForUnity installed packages (restored from Assets/packages.config)
+/[Aa]ssets/Packages/*
+
+# OS
+Thumbs.db
+desktop.ini
+.DS_Store
+
+# Claude Code (local settings)
+.claude/settings.local.json
