@@ -34,6 +34,12 @@ public class CompanionDescripter : MonoBehaviour
     [SerializeField] private string characterName = "";
 
     /// <summary>
+    /// キャラクターの UUID（.cmpn のマニフェストの characterId）。初回のエクスポートで CompanionSDK_Exporter が発行して保存し、
+    /// 以後のエクスポートでも同じ値を使う（アプリは同じ UUID のキャラクターを上書きする）。手で編集しない。
+    /// </summary>
+    [SerializeField] private string characterUuid = "";
+
+    /// <summary>
     /// optionVal に直接対応するキャラクター識別子。
     /// SDK 作成時に自動割り当てされることを想定。現在は手動設定。
     /// </summary>
@@ -75,6 +81,9 @@ public class CompanionDescripter : MonoBehaviour
     /// optionVal として使用するキャラクター識別子。
     /// </summary>
     public int CharacterId => characterId;
+
+    /// <summary>キャラクターの UUID。未発行なら空文字。</summary>
+    public string CharacterUuid => characterUuid ?? string.Empty;
 
     /// <summary>
     /// キャラクターの呼び名。未設定の場合は <see cref="CharacterName"/> を返す。

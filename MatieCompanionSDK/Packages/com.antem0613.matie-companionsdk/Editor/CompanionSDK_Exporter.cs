@@ -3,16 +3,18 @@ using System.Collections.Generic;
 using System.IO;
 using Antem0613.MatieCoreSDK;
 using UnityEditor;
+using UnityEditor.SceneManagement;
 using UnityEditor.UIElements;
 using UnityEngine;
 using UnityEngine.UIElements;
 
 /// <summary>
-/// キャラクタープレハブに CompanionDescripter の内容（名前・呼び名・性格設定プロンプト・
-/// ポートレート・TTS プロファイル）を書き込み、単一の AssetBundle ファイルとして出力する
-/// エディタウィンドウ。
-/// 出力ファイルは DesktopAgent の persistentDataPath/Characters/&lt;フォルダ名&gt;/character.bundle
-/// に配置することで、既存の CharacterCatalog の自動検出に乗る想定。
+/// キャラクタープレハブと CompanionDescripter の内容（名前・呼び名・性格設定プロンプト・
+/// ポートレート・TTS プロファイル）から AssetBundle を作り、マニフェスト・ポートレートとともに
+/// キャラクターのパッケージ（.cmpn。DesktopAgent の spec/sdk.md §2・§4）として出力するエディタウィンドウ。
+/// DesktopAgent では設定画面のキャラクターのページから追加する。
+/// キャラクターの UUID は初回のエクスポートで発行し、ターゲットの CompanionDescripter に保存する。
+/// エクスポートのたびに、入力内容も CompanionDescripter に書き戻す（次回に読み込めるように）。
 ///
 /// シェーダーに関する設計方針（VRChat のアバター用カスタムシェーダーと同様の考え方）:
 /// マテリアルが参照するシェーダー・テクスチャ等は <see cref="CollectDependencyAssetPaths"/> で
@@ -37,17 +39,17 @@ public class CompanionSDK_Exporter : EditorWindow
     private const string GeneratedAssetsFolder = "Assets/CompanionSDKGenerated/Portraits";
     private const int PortraitCaptureSize = 512;
     private const int PortraitFinalSize = 150;
-    private const string ExportedBundleFileName = "character.bundle";
+    private const string ExportedBundleFileName = CharacterPackage.BundleFileName;
     /// <summary>
     /// バンドル内で companion_data（JSON）に割り当てる固定のアセット名。
-    /// DesktopAgent 側の CompanionDataResolver.CompanionDataAssetName と必ず一致させること
-    /// （文字列の一致のみが必要であり、GUID 等の同期は不要）。
+    /// DesktopAgent 側も MatieCoreSDK の同じ定数を使う（文字列の一致のみが必要であり、GUID 等の同期は不要）。
     /// </summary>
-    private const string CompanionDataAssetName = "companion_data";
+    private const string CompanionDataAssetName = CharacterPackage.CompanionDataAssetName;
     /// <summary>DesktopAgent が採用しているレンダーパイプライン（Universal Render Pipeline）の RenderPipeline タグ値。</summary>
     private const string ExpectedRenderPipelineTag = "UniversalPipeline";
 
     private ObjectField m_TargetField;
+    private Label m_UuidLabel;
     private Image m_PortraitImage;
     private TextField m_NameField;
     private TextField m_CallNameField;
@@ -110,6 +112,7 @@ public class CompanionSDK_Exporter : EditorWindow
         root.Add(labelFromUXML);
 
         m_TargetField = root.Q<ObjectField>("target-model-field");
+        m_UuidLabel = root.Q<Label>("character-uuid-label");
         m_PortraitImage = root.Q<Image>("portrait-image");
         m_NameField = root.Q<TextField>("name-field");
         m_CallNameField = root.Q<TextField>("call-name-field");
@@ -245,6 +248,19 @@ public class CompanionSDK_Exporter : EditorWindow
         m_TtsSpeakerField?.SetValueWithoutNotify(_ttsSpeakerValue);
         m_TtsStyleField?.SetValueWithoutNotify(_ttsStyleValue);
         UpdatePortraitPreview();
+        UpdateUuidLabel();
+    }
+
+    private void UpdateUuidLabel()
+    {
+        if (m_UuidLabel == null) return;
+        string uuid = GetTargetDescriptor()?.CharacterUuid;
+        m_UuidLabel.text = "キャラクター ID（UUID）: " + (string.IsNullOrEmpty(uuid) ? "未発行（初回のエクスポートで発行します）" : uuid);
+    }
+
+    private CompanionDescripter GetTargetDescriptor()
+    {
+        return _target != null ? _target.GetComponent<CompanionDescripter>() : null;
     }
 
     private void UpdatePortraitPreview()
@@ -688,16 +704,28 @@ public class CompanionSDK_Exporter : EditorWindow
         bool hasCritical = false;
         var errors = new List<ErrorContent>();
 
+        string unityWarning = GetUnityVersionMismatchMessage();
+        if (unityWarning != null)
+        {
+            errors.Add(new ErrorContent(unityWarning, ErrorLevel.Warning));
+        }
+
         if (_target == null)
         {
-            errors.Add(new ErrorContent("キャラクターのデータが見つかりません", ErrorLevel.Critical));
+            errors.Add(new ErrorContent($"[{CharacterPackageErrorCodes.CharNoCompanionData}] キャラクターのルートオブジェクト（Target Model）が指定されていません", ErrorLevel.Critical));
             hasCritical = true;
         }
         else
         {
             if (_target.GetComponent<Animator>() == null)
             {
-                errors.Add(new ErrorContent("ルートオブジェクトに Animator がアタッチされていません", ErrorLevel.Critical));
+                errors.Add(new ErrorContent($"[{CharacterPackageErrorCodes.CharNoAnimator}] ルートオブジェクトに Animator がアタッチされていません", ErrorLevel.Critical));
+                hasCritical = true;
+            }
+
+            if (!IsValidRootPivot(_target.transform))
+            {
+                errors.Add(new ErrorContent($"[{CharacterPackageErrorCodes.CharInvalidPivot}] ルートオブジェクトのスケールに 0 以下の値があるか、位置・回転・スケールが数値ではありません", ErrorLevel.Critical));
                 hasCritical = true;
             }
 
@@ -707,17 +735,27 @@ public class CompanionSDK_Exporter : EditorWindow
                 hasCritical = true;
             }
 
+            if (FindDuplicateUuidOwner() is CompanionDescripter duplicate)
+            {
+                errors.Add(new ErrorContent($"「{duplicate.gameObject.name}」も同じキャラクター ID を持っています（複製した場合など）。エクスポート時に新しい ID を発行するか選べます", ErrorLevel.Warning));
+            }
+
             if (string.IsNullOrWhiteSpace(m_NameField?.value))
                 errors.Add(new ErrorContent("名前が未入力です（GameObject 名で代用されます）", ErrorLevel.Warning));
 
+            if (string.IsNullOrWhiteSpace(m_CallNameField?.value))
+                errors.Add(new ErrorContent($"[{CharacterPackageErrorCodes.WarnNoCallName}] 呼び名が未入力です（名前を使います）", ErrorLevel.Warning));
+
             if (string.IsNullOrWhiteSpace(m_PersonalityField?.value))
-                errors.Add(new ErrorContent("性格設定プロンプトが未入力です", ErrorLevel.Warning));
+                errors.Add(new ErrorContent($"[{CharacterPackageErrorCodes.WarnNoPersonality}] 性格設定プロンプトが未入力です", ErrorLevel.Warning));
 
             if (_portraitTexture == null)
-                errors.Add(new ErrorContent("ポートレート画像が未設定です", ErrorLevel.Warning));
+                errors.Add(new ErrorContent($"[{CharacterPackageErrorCodes.WarnNoPortrait}] ポートレート画像が未設定です", ErrorLevel.Warning));
 
             if (string.IsNullOrWhiteSpace(m_TtsSpeakerField?.value))
-                errors.Add(new ErrorContent("TTS の話者ID (speakerId) が未入力です", ErrorLevel.Warning));
+                errors.Add(new ErrorContent($"[{CharacterPackageErrorCodes.WarnTtsUnset}] TTS の話者ID (speakerId) が未入力です", ErrorLevel.Warning));
+
+            errors.Add(new ErrorContent($"[{CharacterPackageErrorCodes.WarnAgentUnset}] エージェント（サービス）が未選択です（アプリの割り当て・既定のエージェントを使います）", ErrorLevel.Warning));
 
             ValidateWakeWords(errors, ref hasCritical);
         }
@@ -777,6 +815,14 @@ public class CompanionSDK_Exporter : EditorWindow
             return;
         }
 
+        // UUID の発行と入力内容の書き戻しは、スナップショットより前に行う（記述子はスナップショットから取り除かれる）
+        string characterUuid = EnsureCharacterUuidAndSaveFields(out string uuidError);
+        if (characterUuid == null)
+        {
+            if (uuidError != null) EditorUtility.DisplayDialog("エクスポート不可", uuidError, "OK");
+            return;
+        }
+
         string assetPath = ResolveOrSnapshotPrefabAssetPath(_target, out string resolveError, out bool isTemporarySnapshot);
         if (string.IsNullOrEmpty(assetPath))
         {
@@ -788,6 +834,13 @@ public class CompanionSDK_Exporter : EditorWindow
 
         try
         {
+            if (!IsHierarchyPreserved(_target, assetPath))
+            {
+                EditorUtility.DisplayDialog("エクスポート不可",
+                    $"[{CharacterPackageErrorCodes.CharHierarchyNotPreserved}] プレハブにしたときに親子関係（オブジェクトの数）が変わりました。Console を確認してください。", "OK");
+                return;
+            }
+
             if (!WriteCompanionDataAndStripDescriptor(assetPath, out companionDataAssetPath))
             {
                 EditorUtility.DisplayDialog("エクスポート失敗", "キャラクターデータ（companion_data）の書き出しに失敗しました。", "OK");
@@ -853,29 +906,59 @@ public class CompanionSDK_Exporter : EditorWindow
                 LogBuiltBundleContents(builtBundlePath);
 
                 // マテリアル・シェーダー・テクスチャが実際に同梱されているかを検証する
-                var missingAssetWarnings = VerifyBundleAssets(builtBundlePath);
+                var bundleIssues = VerifyBundleAssets(builtBundlePath);
+                var bundleErrors = bundleIssues.FindAll(i => i.level == ErrorLevel.Critical).ConvertAll(i => i.message);
+                var bundleWarnings = bundleIssues.FindAll(i => i.level != ErrorLevel.Critical).ConvertAll(i => i.message);
+                if (bundleErrors.Count > 0)
+                {
+                    EditorUtility.DisplayDialog("エクスポート不可",
+                        "AssetBundle の内容に問題があるため出力できません:\n" + string.Join("\n", bundleErrors), "OK");
+                    return;
+                }
+
+                var packageFiles = new List<KeyValuePair<string, string>>
+                {
+                    new KeyValuePair<string, string>(CharacterPackage.BundleFileName, builtBundlePath),
+                };
+                byte[] portraitPng = _portraitTexture != null ? EncodeTextureToPngSafe(_portraitTexture) : null;
+                if (portraitPng != null)
+                {
+                    string portraitPath = Path.Combine(tempDir, CharacterPackage.PortraitFileName);
+                    File.WriteAllBytes(portraitPath, portraitPng);
+                    packageFiles.Add(new KeyValuePair<string, string>(CharacterPackage.PortraitFileName, portraitPath));
+                }
+
+                var packageManifest = BuildManifest(characterUuid, Path.GetFileNameWithoutExtension(assetPath));
 
                 string defaultFileName = SanitizeFileName(
                     !string.IsNullOrWhiteSpace(m_NameField?.value) ? m_NameField.value : (_target != null ? _target.name : "character"));
 
                 string savePath = EditorUtility.SaveFilePanel(
-                    "キャラクターバンドルを出力",
+                    "キャラクターのパッケージを出力",
                     "",
                     defaultFileName,
-                    "bundle");
+                    CharacterPackage.FileExtension.TrimStart('.'));
 
                 if (string.IsNullOrEmpty(savePath)) return;
 
-                File.Copy(builtBundlePath, savePath, overwrite: true);
+                CharacterPackageArchive.Write(savePath, packageManifest, packageFiles);
 
-                string resultMessage = $"キャラクターバンドルを出力しました:\n{savePath}\n\n" +
-                    "DesktopAgent に取り込むには、\n" +
-                    "persistentDataPath/Characters/<フォルダ名>/ 以下に配置してください。";
-
-                if (missingAssetWarnings.Count > 0)
+                // 書き出したものをアプリと同じ手順で検証する（互換はアプリの環境でしか判定できないので省く）
+                var inspection = CharacterPackageArchive.Inspect(savePath, null);
+                if (!inspection.Succeeded)
                 {
-                    resultMessage += "\n\n⚠ 以下のマテリアル/シェーダーが見つからない可能性があります:\n"
-                        + string.Join("\n", missingAssetWarnings);
+                    EditorUtility.DisplayDialog("エクスポート失敗",
+                        "出力したパッケージの検証に失敗しました:\n" + string.Join("\n", inspection.Issues), "OK");
+                    return;
+                }
+
+                string resultMessage = $"キャラクターのパッケージを出力しました:\n{savePath}\n\n" +
+                    $"キャラクター ID: {characterUuid}\n\n" +
+                    "DesktopAgent の設定画面のキャラクターのページにある「キャラクターを追加」から読み込んでください。";
+
+                if (bundleWarnings.Count > 0)
+                {
+                    resultMessage += "\n\n⚠ 次の点を確認してください:\n" + string.Join("\n", bundleWarnings);
                 }
 
                 EditorUtility.DisplayDialog("エクスポート完了", resultMessage, "OK");
@@ -1117,19 +1200,22 @@ public class CompanionSDK_Exporter : EditorWindow
     /// Renderer 経由で参照されているものだけでなく、バンドルに含まれる全 Shader/Material アセットを
     /// 直接列挙して検証するため、ユーザーが独自にインポートしたカスタムシェーダーが
     /// Renderer 以外（ParticleSystem、UI 等）からのみ参照されているケースも検出できる。
-    /// 問題があれば警告メッセージの一覧を返す（空なら問題なし）。
+    /// シェーダーが見つからない・コンパイルエラーがある・URP 以外のパイプライン向けのものは
+    /// SDK-ASSET-002（Critical）、確認を勧めるだけのものは Warning として返す（空なら問題なし）。
+    /// RenderPipeline タグのないシェーダーは URP で描画できることもあるため、警告にとどめる。
     /// </summary>
-    private static List<string> VerifyBundleAssets(string bundlePath)
+    private static List<ErrorContent> VerifyBundleAssets(string bundlePath)
     {
-        var warnings = new List<string>();
+        var issues = new List<ErrorContent>();
+        string assetCode = $"[{CharacterPackageErrorCodes.AssetUnsupportedShader}] ";
         AssetBundle bundle = null;
         try
         {
             bundle = AssetBundle.LoadFromFile(bundlePath);
             if (bundle == null)
             {
-                warnings.Add("検証のためのバンドル読み込みに失敗しました。");
-                return warnings;
+                issues.Add(new ErrorContent("検証のためのバンドル読み込みに失敗しました。", ErrorLevel.Critical));
+                return issues;
             }
 
             // ─ バンドルに含まれる全 Shader アセットを直接検証する（コンパイルエラーの有無） ─
@@ -1139,7 +1225,7 @@ public class CompanionSDK_Exporter : EditorWindow
 
                 if (ShaderUtil.ShaderHasError(shader))
                 {
-                    warnings.Add($"シェーダー '{shader.name}' にコンパイルエラーがあります。Console でエラー内容を確認してください。");
+                    issues.Add(new ErrorContent(assetCode + $"シェーダー '{shader.name}' にコンパイルエラーがあります。Console でエラー内容を確認してください。", ErrorLevel.Critical));
                 }
             }
 
@@ -1151,21 +1237,25 @@ public class CompanionSDK_Exporter : EditorWindow
 
                 if (material.shader == null || material.shader.name == "Hidden/InternalErrorShader")
                 {
-                    warnings.Add($"マテリアル '{material.name}' のシェーダーが見つかりません（同梱に失敗している可能性があります）");
+                    issues.Add(new ErrorContent(assetCode + $"マテリアル '{material.name}' のシェーダーが見つかりません（同梱に失敗している可能性があります）", ErrorLevel.Critical));
                     continue;
                 }
 
                 // シェーダーアセット自体は実体としてバンドルに同梱されるため、DesktopAgent 側に
                 // 同じパッケージがインストールされていなくても動作する。ただし RenderPipeline タグが
-                // DesktopAgent の採用する URP（UniversalPipeline）と異なる場合は正しく描画されない
-                // 可能性があるため警告する。
+                // DesktopAgent の採用する URP（UniversalPipeline）と異なる場合は描画できない。
                 string renderPipelineTag = material.GetTag("RenderPipeline", true, string.Empty);
-                if (!string.IsNullOrEmpty(renderPipelineTag)
-                    && !string.Equals(renderPipelineTag, ExpectedRenderPipelineTag, StringComparison.OrdinalIgnoreCase))
+                if (string.IsNullOrEmpty(renderPipelineTag))
                 {
-                    warnings.Add(
+                    issues.Add(new ErrorContent(
+                        $"マテリアル '{material.name}' のシェーダー '{material.shader.name}' は描画するパイプラインを指定していません。"
+                        + "URP で正しく表示されるか、DesktopAgent で確認してください。", ErrorLevel.Warning));
+                }
+                else if (!string.Equals(renderPipelineTag, ExpectedRenderPipelineTag, StringComparison.OrdinalIgnoreCase))
+                {
+                    issues.Add(new ErrorContent(assetCode +
                         $"マテリアル '{material.name}' のシェーダーは RenderPipeline='{renderPipelineTag}' 向けです。"
-                        + $"DesktopAgent は Universal Render Pipeline（{ExpectedRenderPipelineTag}）を使用しているため、正しく描画されない可能性があります。");
+                        + $"DesktopAgent は Universal Render Pipeline（{ExpectedRenderPipelineTag}）のシェーダーしか描画できません。", ErrorLevel.Critical));
                 }
             }
 
@@ -1185,7 +1275,7 @@ public class CompanionSDK_Exporter : EditorWindow
                     {
                         if (materials[i] == null)
                         {
-                            warnings.Add($"{renderer.gameObject.name} のマテリアルスロット[{i}]が未設定です");
+                            issues.Add(new ErrorContent($"{renderer.gameObject.name} のマテリアルスロット[{i}]が未設定です", ErrorLevel.Warning));
                         }
                     }
                 }
@@ -1193,14 +1283,14 @@ public class CompanionSDK_Exporter : EditorWindow
         }
         catch (Exception ex)
         {
-            warnings.Add($"検証中にエラーが発生しました: {ex.Message}");
+            issues.Add(new ErrorContent($"検証中にエラーが発生しました: {ex.Message}", ErrorLevel.Critical));
         }
         finally
         {
             bundle?.Unload(true);
         }
 
-        return warnings;
+        return issues;
     }
 
     /// <summary>
@@ -1341,5 +1431,228 @@ public class CompanionSDK_Exporter : EditorWindow
 
         Debug.Log($"{nameof(CompanionSDK_Exporter)}: companion_data を書き出しました: {companionDataAssetPath}\n{json}");
         return true;
+    }
+
+    // ─── Package (.cmpn) ────────────────────────────────────────────────────────
+
+    /// <summary>
+    /// ターゲットの CompanionDescripter に UUID を発行（未発行・重複時）して、入力内容とともに保存する。
+    /// ターゲットに CompanionDescripter がなければ追加する。シーン上のオブジェクトならシーンを保存する
+    /// （保存しないと次回のエクスポートで別の UUID になり、アプリで別のキャラクターとして追加されるため）。
+    /// 戻り値は UUID。キャンセルされたら null（error も null）、失敗したら null と error。
+    /// </summary>
+    private string EnsureCharacterUuidAndSaveFields(out string error)
+    {
+        error = null;
+        if (_target == null)
+        {
+            error = "ターゲットが指定されていません。";
+            return null;
+        }
+
+        string targetAssetPath = AssetDatabase.GetAssetPath(_target);
+        bool isAsset = !string.IsNullOrEmpty(targetAssetPath);
+        if (isAsset && PrefabUtility.GetPrefabAssetType(_target) == PrefabAssetType.Model)
+        {
+            error = "指定されたアセットはインポートされたモデル(Model Prefab)です。シーンに配置し、見た目や機能を調整したうえで Target Model に指定してください。";
+            return null;
+        }
+
+        string uuid = GetTargetDescriptor()?.CharacterUuid ?? string.Empty;
+        bool regenerate = false;
+        var duplicate = FindDuplicateUuidOwner();
+        if (duplicate != null)
+        {
+            int choice = EditorUtility.DisplayDialogComplex("キャラクター ID の重複",
+                $"「{duplicate.gameObject.name}」も同じキャラクター ID（{uuid}）を持っています。\n\n"
+                + "新しい ID を発行すると、DesktopAgent では別のキャラクターとして追加されます。"
+                + "今の ID のまま出力すると、DesktopAgent にある同じ ID のキャラクターを上書きします。",
+                "新しい ID を発行", "キャンセル", "今の ID のまま");
+            if (choice == 1) return null;
+            regenerate = choice == 0;
+        }
+
+        if (regenerate || !Guid.TryParseExact(uuid, "D", out _))
+        {
+            uuid = Guid.NewGuid().ToString("D");
+        }
+
+        if (isAsset)
+        {
+            GameObject root = PrefabUtility.LoadPrefabContents(targetAssetPath);
+            try
+            {
+                var descriptor = root.GetComponent<CompanionDescripter>();
+                if (descriptor == null) descriptor = root.AddComponent<CompanionDescripter>();
+                WriteFieldsToDescriptor(descriptor, uuid);
+                PrefabUtility.SaveAsPrefabAsset(root, targetAssetPath);
+            }
+            finally
+            {
+                PrefabUtility.UnloadPrefabContents(root);
+            }
+
+            // 保存で再インポートされたアセットを指し直す
+            _target = AssetDatabase.LoadAssetAtPath<GameObject>(targetAssetPath);
+            m_TargetField?.SetValueWithoutNotify(_target);
+        }
+        else
+        {
+            var descriptor = GetTargetDescriptor();
+            if (descriptor == null) descriptor = Undo.AddComponent<CompanionDescripter>(_target);
+            WriteFieldsToDescriptor(descriptor, uuid);
+
+            var scene = _target.scene;
+            EditorSceneManager.MarkSceneDirty(scene);
+            if (string.IsNullOrEmpty(scene.path) || !EditorSceneManager.SaveScene(scene))
+            {
+                Debug.LogWarning($"{nameof(CompanionSDK_Exporter)}: シーンを保存できませんでした。キャラクター ID（{uuid}）を残すため、シーンを保存してください。");
+            }
+        }
+
+        UpdateUuidLabel();
+        return uuid;
+    }
+
+    /// <summary>入力内容と UUID を CompanionDescripter に書き込む（次回にターゲットを選んだときに読み込まれる）。</summary>
+    private void WriteFieldsToDescriptor(CompanionDescripter descriptor, string uuid)
+    {
+        var so = new SerializedObject(descriptor);
+        so.FindProperty("characterUuid").stringValue = uuid;
+        so.FindProperty("characterName").stringValue = m_NameField?.value ?? _nameValue ?? string.Empty;
+        so.FindProperty("callName").stringValue = m_CallNameField?.value ?? _callNameValue ?? string.Empty;
+        so.FindProperty("personalityPrompt").stringValue = m_PersonalityField?.value ?? _personalityValue ?? string.Empty;
+        so.FindProperty("portrait").objectReferenceValue = _portraitTexture;
+
+        var tts = so.FindProperty("ttsProfile");
+        tts.FindPropertyRelative("engine").enumValueIndex = (int)_ttsEngineValue;
+        tts.FindPropertyRelative("speakerId").stringValue = _ttsSpeakerValue ?? string.Empty;
+        tts.FindPropertyRelative("styleId").intValue = _ttsStyleValue;
+
+        var wakeWords = so.FindProperty("wakeWords");
+        var entered = _wakeWords.FindAll(w => w != null);
+        wakeWords.arraySize = entered.Count;
+        for (int i = 0; i < entered.Count; i++)
+        {
+            var element = wakeWords.GetArrayElementAtIndex(i);
+            element.FindPropertyRelative("language").stringValue = entered[i].language ?? WakeWord.LanguageJapanese;
+            element.FindPropertyRelative("phrase").stringValue = entered[i].phrase ?? string.Empty;
+        }
+
+        so.ApplyModifiedProperties();
+    }
+
+    /// <summary>開いているシーンで、ターゲットと同じ UUID を持つ別の CompanionDescripter を探す（オブジェクトを複製した場合など）。</summary>
+    private CompanionDescripter FindDuplicateUuidOwner()
+    {
+        var own = GetTargetDescriptor();
+        string uuid = own?.CharacterUuid;
+        if (string.IsNullOrEmpty(uuid)) return null;
+
+        foreach (var other in UnityEngine.Object.FindObjectsByType<CompanionDescripter>(FindObjectsInactive.Include))
+        {
+            if (other != own && other.CharacterUuid == uuid) return other;
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// ルートの pivot（着地点）として使えるか（SDK-CHAR-004）: 位置・回転・スケールが数値で、スケールがすべて正。
+    /// </summary>
+    private static bool IsValidRootPivot(Transform root)
+    {
+        Vector3 p = root.localPosition;
+        Quaternion r = root.localRotation;
+        Vector3 s = root.localScale;
+        bool finite = IsFinite(p.x) && IsFinite(p.y) && IsFinite(p.z)
+            && IsFinite(r.x) && IsFinite(r.y) && IsFinite(r.z) && IsFinite(r.w)
+            && IsFinite(s.x) && IsFinite(s.y) && IsFinite(s.z);
+        return finite && s.x > 0f && s.y > 0f && s.z > 0f;
+    }
+
+    private static bool IsFinite(float value) => !float.IsNaN(value) && !float.IsInfinity(value);
+
+    /// <summary>ビルドするプレハブが、ターゲットと同じ数のオブジェクトを持つか（SDK-CHAR-005）。</summary>
+    private static bool IsHierarchyPreserved(GameObject target, string prefabAssetPath)
+    {
+        var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(prefabAssetPath);
+        if (target == null || prefab == null) return false;
+
+        int expected = target.GetComponentsInChildren<Transform>(true).Length;
+        int actual = prefab.GetComponentsInChildren<Transform>(true).Length;
+        if (expected != actual)
+        {
+            Debug.LogError($"{nameof(CompanionSDK_Exporter)}: プレハブのオブジェクトの数がターゲットと違います（ターゲット {expected}、プレハブ {actual}）: {prefabAssetPath}");
+            return false;
+        }
+
+        return true;
+    }
+
+    private CharacterPackageManifest BuildManifest(string characterUuid, string modelEntry)
+    {
+        var sdkPackage = UnityEditor.PackageManager.PackageInfo.FindForAssembly(typeof(CompanionSDK_Exporter).Assembly);
+        var animator = _target != null ? _target.GetComponent<Animator>() : null;
+        string displayName = !string.IsNullOrWhiteSpace(m_NameField?.value) ? m_NameField.value.Trim() : (_target != null ? _target.name : "character");
+
+        return new CharacterPackageManifest
+        {
+            sdkPackageId = sdkPackage?.name ?? "com.antem0613.matie-companionsdk",
+            sdkPackageVersion = sdkPackage?.version ?? "0.0.0",
+            desktopAgentCompatibility = CharacterPackage.DesktopAgentCompatibility,
+            characterId = characterUuid,
+            displayName = displayName,
+            model = new CharacterPackageModel { entry = modelEntry },
+            capabilities = new CharacterPackageCapabilities(),
+            rigType = animator != null && animator.avatar != null && animator.avatar.isHuman ? CharacterPackage.RigHumanoid : CharacterPackage.RigGeneric,
+            unityVersion = Application.unityVersion,
+            buildTarget = CharacterPackage.BuildTarget,
+            coreSdkVersion = CoreSdkInfo.Version,
+            defaultControllerVersion = CharacterPackage.DefaultControllerVersion,
+        };
+    }
+
+    [Serializable]
+    private class PackageUnityInfo
+    {
+        public string unity = "";
+        public string unityRelease = "";
+    }
+
+    private static string s_unityVersionMessage;
+    private static bool s_unityVersionChecked;
+
+    /// <summary>
+    /// プロジェクトの Unity が SDK の対応する Unity（package.json の unity / unityRelease）と違えば、更新か作り直しを勧める文を返す
+    /// （DesktopAgent は Unity のメジャー・マイナーが違うパッケージを読み込まない。spec/sdk.md §1.4）。
+    /// </summary>
+    private static string GetUnityVersionMismatchMessage()
+    {
+        if (s_unityVersionChecked) return s_unityVersionMessage;
+        s_unityVersionChecked = true;
+
+        var sdkPackage = UnityEditor.PackageManager.PackageInfo.FindForAssembly(typeof(CompanionSDK_Exporter).Assembly);
+        if (sdkPackage == null) return null;
+
+        PackageUnityInfo info;
+        try
+        {
+            info = JsonUtility.FromJson<PackageUnityInfo>(File.ReadAllText(Path.Combine(sdkPackage.resolvedPath, "package.json")));
+        }
+        catch (Exception ex)
+        {
+            Debug.LogWarning($"{nameof(CompanionSDK_Exporter)}: SDK の package.json を読めませんでした: {ex.Message}");
+            return null;
+        }
+
+        if (info == null || string.IsNullOrEmpty(info.unity)) return null;
+
+        string supported = string.IsNullOrEmpty(info.unityRelease) ? info.unity : $"{info.unity}.{info.unityRelease}";
+        if (CharacterPackageValidator.IsUnityCompatible(info.unity, Application.unityVersion)) return null;
+
+        s_unityVersionMessage = $"この SDK は Unity {supported} 用です（プロジェクトは {Application.unityVersion}）。"
+            + $"DesktopAgent は Unity {info.unity} 以外で作ったキャラクターを読み込めません。プロジェクトの Unity を更新するか、Unity {supported} でプロジェクトを作り直してください。";
+        return s_unityVersionMessage;
     }
 }
