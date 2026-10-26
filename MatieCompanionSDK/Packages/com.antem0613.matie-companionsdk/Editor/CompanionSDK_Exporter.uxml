@@ -3,6 +3,15 @@
     <ui:VisualElement style="flex-grow: 1; height: 100%;">
         <uie:ObjectField label="Target Model   " name="target-model-field" data-source-type="UnityEngine.GameObject, UnityEngine.CoreModule" allow-scene-objects="true" type="UnityEngine.GameObject, UnityEngine.CoreModule" tabindex="0" style="margin-top: 0; height: 47px; align-self: stretch; justify-content: space-between; align-items: center; width: auto; -unity-text-auto-size: best-fit 10px 20px; -unity-text-generator: advanced; -unity-text-align: upper-left; padding-top: 10px; padding-right: 10px; padding-bottom: 10px; padding-left: 10px;"/>
         <ui:Label name="character-uuid-label" text="キャラクター ID（UUID）: -" tooltip="初回のエクスポートで発行し、CompanionDescripter に保存します。同じ ID のキャラクターはアプリで上書きされます" style="margin-left: 10px; margin-right: 10px; color: rgb(160, 160, 160);"/>
+        <ui:VisualElement style="flex-direction: row; align-items: center; margin-left: 10px; margin-right: 10px; margin-top: 4px;">
+            <ui:DropdownField label="以前のエクスポート" name="export-cache-field" tooltip="以前に出力したときの入力内容とキャラクター ID を読み込みます（同じ ID で出力すると、アプリでは同じキャラクターとして上書きされます）" style="flex-grow: 1; flex-shrink: 1;"/>
+            <ui:Button text="読み込む" name="restore-cache-button" style="flex-shrink: 0;"/>
+        </ui:VisualElement>
+        <ui:VisualElement style="flex-direction: row; align-items: center; margin-left: 10px; margin-right: 10px; margin-top: 2px;">
+            <ui:Label name="app-data-label" text="DesktopAgent のデータ: -" tooltip="登録済みのサービスと読み込み済みのキャラクターを、DesktopAgent のデータフォルダから読みます" style="flex-grow: 1; flex-shrink: 1; color: rgb(160, 160, 160); white-space: normal;"/>
+            <ui:Button text="読み直す" name="app-data-reload-button" style="flex-shrink: 0;"/>
+            <ui:Button text="フォルダを選ぶ" name="app-data-folder-button" style="flex-shrink: 0;"/>
+        </ui:VisualElement>
         <ui:ScrollView style="flex-grow: 1; overflow: visible; display: flex; align-items: stretch; align-self: auto; margin-top: 5px; margin-right: 5px; margin-bottom: 5px; margin-left: 5px;">
             <ui:VisualElement style="flex-grow: 1; padding-top: 10px; padding-right: 10px; padding-bottom: 10px; padding-left: 10px; align-items: flex-start; flex-direction: row;">
                 <ui:Image scale-mode="ScaleToFit" name="portrait-image" style="height: 150px; width: 150px; align-items: flex-start; left: 0; align-self: auto; background-color: rgb(173, 173, 173);"/>
@@ -17,10 +26,11 @@
             </ui:VisualElement>
             <ui:VisualElement style="flex-grow: 1; padding-top: 0; padding-right: 10px; padding-bottom: 10px; padding-left: 10px;">
                 <ui:TextField label="性格設定プロンプト" placeholder-text="キャラクターの性格・口調などを記述" name="personality-field" multiline="true" style="height: 120px; white-space: normal;"/>
-                <ui:Label text="TTS プロファイル" style="-unity-font-style: bold; margin-top: 10px; margin-bottom: 4px;"/>
-                <ui:EnumField label="TTS エンジン" name="tts-engine-field" style="height: 22px;"/>
+                <ui:Label text="サービスの既定値" tooltip="DesktopAgent に登録済みのサービスから選びます。アプリの設定でキャラクターごとに変えた場合は、そちらが優先されます" style="-unity-font-style: bold; margin-top: 10px; margin-bottom: 4px;"/>
+                <ui:DropdownField label="TTS" name="tts-service-field" style="height: 22px;"/>
                 <ui:TextField label="話者ID (speakerId)" placeholder-text="例: coeiroink speaker uuid" name="tts-speaker-field" style="height: 22px;"/>
                 <ui:IntegerField label="スタイルID (styleId)" name="tts-style-field" style="height: 22px;"/>
+                <ui:DropdownField label="エージェント" name="agent-service-field" style="height: 22px;"/>
                 <ui:Label text="起動ワード" tooltip="音声でキャラクターを呼び出すための言葉。言語ごとの音声認識モデルで検出されます" style="-unity-font-style: bold; margin-top: 10px; margin-bottom: 4px;"/>
                 <ui:VisualElement name="wake-word-list"/>
                 <ui:Button text="起動ワードを追加" name="add-wake-word-button" style="align-self: flex-start; margin-top: 4px;"/>

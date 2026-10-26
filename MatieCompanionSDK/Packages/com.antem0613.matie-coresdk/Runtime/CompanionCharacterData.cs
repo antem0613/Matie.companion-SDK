@@ -12,10 +12,18 @@ namespace Antem0613.MatieCoreSDK
     [Serializable]
     public class CompanionCharacterData
     {
-        /// <summary>現在のスキーマバージョン。</summary>
-        public const string CurrentSchemaVersion = "1.1";
+        /// <summary>
+        /// 現在のスキーマバージョン。
+        /// 1.1: wakeWords を追加。1.2: ttsServiceId・agentServiceId を追加。
+        /// </summary>
+        public const string CurrentSchemaVersion = "1.2";
 
         public string schemaVersion = CurrentSchemaVersion;
+
+        /// <summary>
+        /// 使わない（キャラクターの ID は .cmpn のマニフェストの characterId（UUID））。
+        /// 古いバンドルの読み込みを壊さないために残している（spec/sdk.md §1.3）。
+        /// </summary>
         public int characterId = 0;
         public string characterName = "";
 
@@ -26,10 +34,19 @@ namespace Antem0613.MatieCoreSDK
         /// <summary>ポートレート画像の PNG バイト列を Base64 エンコードしたもの。未設定の場合は空文字。</summary>
         public string portraitPngBase64 = "";
 
-        /// <summary>TTS エンジン種別の名前（例: "Coeiroink"）。</summary>
+        /// <summary>TTS エンジン種別の名前（例: "Coeiroink"）。アプリは使わない（エンジンはサービスの設定で決まる）。</summary>
         public string ttsEngine = "Coeiroink";
         public string ttsSpeakerId = "";
         public int ttsStyleId = 0;
+
+        /// <summary>
+        /// キャラクターの既定の TTS のサービスの id（schemaVersion 1.2 以降）。アプリに登録済みのサービスから選ぶ。
+        /// 空なら指定なし（アプリの既定を使う）。アプリでの優先順位は DesktopAgent の spec/data.md §2.2。
+        /// </summary>
+        public string ttsServiceId = "";
+
+        /// <summary>キャラクターの既定のエージェントのサービスの id（schemaVersion 1.2 以降）。空なら指定なし。</summary>
+        public string agentServiceId = "";
 
         /// <summary>
         /// 音声でキャラクターを呼び出す起動ワード（schemaVersion 1.1 以降）。

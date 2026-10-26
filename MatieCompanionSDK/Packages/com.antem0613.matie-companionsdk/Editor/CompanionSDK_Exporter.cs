@@ -56,12 +56,29 @@ public class CompanionSDK_Exporter : EditorWindow
     private VisualElement m_WakeWordList;
     private Button m_AddWakeWordButton;
     private TextField m_PersonalityField;
-    private EnumField m_TtsEngineField;
+    private DropdownField m_TtsServiceField;
     private TextField m_TtsSpeakerField;
     private IntegerField m_TtsStyleField;
+    private DropdownField m_AgentServiceField;
+    private DropdownField m_CacheField;
+    private Button m_RestoreCacheButton;
+    private Label m_AppDataLabel;
+    private Button m_AppDataReloadButton;
+    private Button m_AppDataFolderButton;
     private Button m_CaptureButton;
     private Button m_LoadButton;
     private Button m_ExportButton;
+
+    /// <summary>DesktopAgent のデータフォルダを手で選んだときに保存する EditorPrefs のキー（空なら自動で探す）。</summary>
+    private const string AppDataFolderPrefKey = "Matie.CompanionSDK.DesktopAgentDataFolder";
+
+    // DesktopAgent のデータ（登録済みのサービスと読み込み済みのキャラクター）。ウィンドウを作るたびに読み直す
+    private DesktopAgentAppData _appData = new DesktopAgentAppData();
+    private string _appDataFolder;
+    // サービスの選択肢に対応する id（0 番目は「指定しない」の空文字）
+    private readonly List<string> _ttsServiceIds = new List<string>();
+    private readonly List<string> _agentServiceIds = new List<string>();
+    private List<CompanionExportCache.Entry> _cacheEntries = new List<CompanionExportCache.Entry>();
 
     [SerializeField] private GameObject _target;
     [SerializeField] private Texture2D _portraitTexture;
@@ -69,9 +86,14 @@ public class CompanionSDK_Exporter : EditorWindow
     [SerializeField] private string _callNameValue = string.Empty;
     [SerializeField] private List<WakeWord> _wakeWords = new List<WakeWord>();
     [SerializeField] private string _personalityValue = string.Empty;
+    // エンジンはアプリのサービスの設定で決まるため入力欄はない。読み込んだ値をそのまま書き戻す
     [SerializeField] private CompanionDescripter.TtsEngine _ttsEngineValue = CompanionDescripter.TtsEngine.Coeiroink;
+    [SerializeField] private string _ttsServiceValue = string.Empty;
     [SerializeField] private string _ttsSpeakerValue = string.Empty;
     [SerializeField] private int _ttsStyleValue = 0;
+    [SerializeField] private string _agentServiceValue = string.Empty;
+    /// <summary>以前のエクスポートから読み込んだ UUID。次のエクスポートでターゲットの UUID にする（空なら使わない）。</summary>
+    [SerializeField] private string _pendingUuid = string.Empty;
     private bool _lastValidationHasCritical;
 
     public enum ErrorLevel{
@@ -119,31 +141,40 @@ public class CompanionSDK_Exporter : EditorWindow
         m_WakeWordList = root.Q<VisualElement>("wake-word-list");
         m_AddWakeWordButton = root.Q<Button>("add-wake-word-button");
         m_PersonalityField = root.Q<TextField>("personality-field");
-        m_TtsEngineField = root.Q<EnumField>("tts-engine-field");
+        m_TtsServiceField = root.Q<DropdownField>("tts-service-field");
         m_TtsSpeakerField = root.Q<TextField>("tts-speaker-field");
         m_TtsStyleField = root.Q<IntegerField>("tts-style-field");
+        m_AgentServiceField = root.Q<DropdownField>("agent-service-field");
+        m_CacheField = root.Q<DropdownField>("export-cache-field");
+        m_RestoreCacheButton = root.Q<Button>("restore-cache-button");
+        m_AppDataLabel = root.Q<Label>("app-data-label");
+        m_AppDataReloadButton = root.Q<Button>("app-data-reload-button");
+        m_AppDataFolderButton = root.Q<Button>("app-data-folder-button");
         m_CaptureButton = root.Q<Button>("capture-portrait-button");
         m_LoadButton = root.Q<Button>("load-portrait-button");
         m_ExportButton = root.Q<Button>("export-button");
 
         m_ErrorListContainer = root.Q<VisualElement>("errorlist-container");
 
-        // EnumField は UXML 上で型を指定していないため、コードから初期化する
-        // （タブ切替・ドメインリロード等でウィンドウが再生成された場合は、保持していた値で初期化する）
-        m_TtsEngineField?.Init(_ttsEngineValue);
-
         if (m_TargetField != null) m_TargetField.RegisterValueChangedCallback(OnTargetChanged);
         if (m_NameField != null) m_NameField.RegisterValueChangedCallback(evt => { _nameValue = evt.newValue; Validate(); });
         if (m_CallNameField != null) m_CallNameField.RegisterValueChangedCallback(evt => { _callNameValue = evt.newValue; Validate(); });
         if (m_AddWakeWordButton != null) m_AddWakeWordButton.clicked += OnAddWakeWordClicked;
         if (m_PersonalityField != null) m_PersonalityField.RegisterValueChangedCallback(evt => { _personalityValue = evt.newValue; Validate(); });
-        if (m_TtsEngineField != null) m_TtsEngineField.RegisterValueChangedCallback(evt => _ttsEngineValue = (CompanionDescripter.TtsEngine)evt.newValue);
+        if (m_TtsServiceField != null) m_TtsServiceField.RegisterValueChangedCallback(_ => { _ttsServiceValue = SelectedServiceId(m_TtsServiceField, _ttsServiceIds); Validate(); });
         if (m_TtsSpeakerField != null) m_TtsSpeakerField.RegisterValueChangedCallback(evt => { _ttsSpeakerValue = evt.newValue; Validate(); });
         if (m_TtsStyleField != null) m_TtsStyleField.RegisterValueChangedCallback(evt => _ttsStyleValue = evt.newValue);
+        if (m_AgentServiceField != null) m_AgentServiceField.RegisterValueChangedCallback(_ => { _agentServiceValue = SelectedServiceId(m_AgentServiceField, _agentServiceIds); Validate(); });
+        if (m_RestoreCacheButton != null) m_RestoreCacheButton.clicked += OnRestoreCacheClicked;
+        if (m_AppDataReloadButton != null) m_AppDataReloadButton.clicked += () => { LoadAppData(); ApplyValuesToFields(); Validate(); };
+        if (m_AppDataFolderButton != null) m_AppDataFolderButton.clicked += OnChooseAppDataFolderClicked;
 
         if (m_CaptureButton != null) m_CaptureButton.clicked += OnCapturePortraitClicked;
         if (m_LoadButton != null) m_LoadButton.clicked += OnLoadPortraitFromFileClicked;
         if (m_ExportButton != null) m_ExportButton.clicked += OnExportClicked;
+
+        LoadAppData();
+        RefreshCacheList();
 
         // ウィンドウが再生成された場合（出力後、タブ切替、ドメインリロード等）でも、
         // 保持していた入力内容・ターゲット・ポートレート画像をそのまま復元する
@@ -152,11 +183,203 @@ public class CompanionSDK_Exporter : EditorWindow
         Validate();
     }
 
+    // ─── DesktopAgent のデータ（サービス・読み込み済みのキャラクター） ────────────────
+
+    /// <summary>
+    /// DesktopAgent のデータフォルダから、登録済みのサービスと読み込み済みのキャラクターを読む（spec/sdk.md §2.4）。
+    /// フォルダは手で選んだもの（EditorPrefs）を優先し、なければ LocalLow から探す。
+    /// </summary>
+    private void LoadAppData()
+    {
+        string chosen = EditorPrefs.GetString(AppDataFolderPrefKey, string.Empty);
+        _appDataFolder = !string.IsNullOrEmpty(chosen) && Directory.Exists(chosen)
+            ? chosen
+            : DesktopAgentDataLayout.FindDataFolder(GetLocalLowPath());
+        _appData = _appDataFolder != null ? DesktopAgentAppData.Load(_appDataFolder) : new DesktopAgentAppData();
+
+        foreach (var problem in _appData.Problems)
+        {
+            Debug.LogWarning($"{nameof(CompanionSDK_Exporter)}: DesktopAgent のデータを読めませんでした: {problem}");
+        }
+
+        if (m_AppDataLabel != null)
+        {
+            m_AppDataLabel.text = _appDataFolder == null
+                ? "DesktopAgent のデータ: 見つかりません（サービスは選べません。DesktopAgent を一度起動するか、フォルダを選んでください）"
+                : $"DesktopAgent のデータ: {_appDataFolder}（サービス {_appData.Services.Count} 件、キャラクター {_appData.Characters.Count} 件）";
+        }
+    }
+
+    /// <summary>%USERPROFILE%\AppData\LocalLow（Application.persistentDataPath の 2 つ上）。</summary>
+    private static string GetLocalLowPath()
+    {
+        string own = Application.persistentDataPath;
+        string companyFolder = string.IsNullOrEmpty(own) ? null : Path.GetDirectoryName(own);
+        string localLow = string.IsNullOrEmpty(companyFolder) ? null : Path.GetDirectoryName(companyFolder);
+        if (!string.IsNullOrEmpty(localLow)) return localLow;
+
+        string profile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        return Path.Combine(profile, "AppData", "LocalLow");
+    }
+
+    private void OnChooseAppDataFolderClicked()
+    {
+        string selected = EditorUtility.OpenFolderPanel("DesktopAgent のデータフォルダを選ぶ（Settings と Characters があるフォルダ）",
+            _appDataFolder ?? GetLocalLowPath(), string.Empty);
+        if (string.IsNullOrEmpty(selected)) return;
+
+        if (!File.Exists(Path.Combine(selected, DesktopAgentDataLayout.SettingsRelativePath)))
+        {
+            if (!EditorUtility.DisplayDialog("DesktopAgent のデータ",
+                $"選んだフォルダに {DesktopAgentDataLayout.SettingsRelativePath} がありません。このフォルダを使いますか？",
+                "使う", "やめる"))
+            {
+                return;
+            }
+        }
+
+        EditorPrefs.SetString(AppDataFolderPrefKey, selected);
+        LoadAppData();
+        ApplyValuesToFields();
+        Validate();
+    }
+
+    /// <summary>
+    /// サービスの選択肢を作る。先頭は「指定しない」（空。アプリの既定を使う）。今の値が登録されていなければ「未登録」として残す
+    /// （DesktopAgent のデータが見つからない環境で、保存済みの値を消さないため）。
+    /// </summary>
+    private void ShowServiceChoices(DropdownField field, List<string> ids, string role, string selectedId)
+    {
+        ids.Clear();
+        if (field == null) return;
+
+        var choices = new List<string> { "（指定しない: アプリの既定を使う）" };
+        ids.Add(string.Empty);
+        foreach (var service in _appData.GetServices(role))
+        {
+            ids.Add(service.id);
+            choices.Add(service.Label);
+        }
+
+        string selected = (selectedId ?? string.Empty).Trim();
+        int index = ids.FindIndex(id => string.Equals(id, selected, StringComparison.OrdinalIgnoreCase));
+        if (index < 0)
+        {
+            ids.Add(selected);
+            choices.Add($"{selected}（DesktopAgent に未登録）");
+            index = ids.Count - 1;
+        }
+
+        field.choices = choices;
+        field.SetValueWithoutNotify(choices[index]);
+    }
+
+    private static string SelectedServiceId(DropdownField field, List<string> ids)
+    {
+        int index = field?.index ?? -1;
+        return index >= 0 && index < ids.Count ? ids[index] : string.Empty;
+    }
+
+    // ─── 以前のエクスポート（CompanionExportCache） ─────────────────────────────────
+
+    private void RefreshCacheList()
+    {
+        _cacheEntries = CompanionExportCache.LoadAll();
+        if (m_CacheField == null) return;
+
+        var choices = _cacheEntries.ConvertAll(e => e.Label);
+        if (choices.Count == 0)
+        {
+            m_CacheField.choices = new List<string> { "（まだありません）" };
+            m_CacheField.SetValueWithoutNotify(m_CacheField.choices[0]);
+            m_CacheField.SetEnabled(false);
+            m_RestoreCacheButton?.SetEnabled(false);
+            return;
+        }
+
+        m_CacheField.choices = choices;
+        m_CacheField.SetEnabled(true);
+        m_RestoreCacheButton?.SetEnabled(true);
+
+        // ターゲットの UUID のものがあれば選んでおく
+        string uuid = GetTargetDescriptor()?.CharacterUuid;
+        int index = string.IsNullOrEmpty(uuid) ? -1 : _cacheEntries.FindIndex(e => e.characterUuid == uuid);
+        m_CacheField.SetValueWithoutNotify(choices[Math.Max(0, index)]);
+    }
+
+    /// <summary>
+    /// 選んだ以前のエクスポートの入力内容を読み込む。UUID は次のエクスポートで使う
+    /// （ターゲットが別の UUID を持っていれば、どちらを使うか確かめる）。
+    /// </summary>
+    private void OnRestoreCacheClicked()
+    {
+        int index = m_CacheField?.index ?? -1;
+        if (index < 0 || index >= _cacheEntries.Count) return;
+
+        var entry = _cacheEntries[index];
+        string currentUuid = GetTargetDescriptor()?.CharacterUuid ?? string.Empty;
+        bool adoptUuid = true;
+        if (!string.IsNullOrEmpty(currentUuid) && currentUuid != entry.characterUuid)
+        {
+            adoptUuid = EditorUtility.DisplayDialog("キャラクター ID",
+                $"ターゲットは別のキャラクター ID（{currentUuid}）を持っています。\n\n"
+                + $"読み込んだ ID（{entry.characterUuid}）で出力すると、DesktopAgent ではその ID のキャラクターとして上書きされます。"
+                + "今の ID のまま出力すると、入力内容だけを使います。",
+                "読み込んだ ID を使う", "今の ID のまま");
+        }
+
+        _nameValue = entry.characterName ?? string.Empty;
+        _callNameValue = entry.callName ?? string.Empty;
+        _personalityValue = entry.personalityPrompt ?? string.Empty;
+        _ttsServiceValue = entry.ttsServiceId ?? string.Empty;
+        _ttsSpeakerValue = entry.ttsSpeakerId ?? string.Empty;
+        _ttsStyleValue = entry.ttsStyleId;
+        _agentServiceValue = entry.agentServiceId ?? string.Empty;
+        _wakeWords = entry.wakeWords != null ? entry.wakeWords.FindAll(w => w != null) : new List<WakeWord>();
+        if (!string.IsNullOrEmpty(entry.portraitAssetPath))
+        {
+            var portrait = AssetDatabase.LoadAssetAtPath<Texture2D>(entry.portraitAssetPath);
+            if (portrait != null) _portraitTexture = portrait;
+        }
+
+        _pendingUuid = adoptUuid ? entry.characterUuid : string.Empty;
+        ApplyValuesToFields();
+        Validate();
+    }
+
+    /// <summary>出力に成功したときの入力内容を保存する。</summary>
+    private void SaveExportCache(string characterUuid)
+    {
+        var entry = new CompanionExportCache.Entry
+        {
+            characterUuid = characterUuid,
+            characterName = m_NameField?.value ?? _nameValue ?? string.Empty,
+            callName = m_CallNameField?.value ?? _callNameValue ?? string.Empty,
+            personalityPrompt = m_PersonalityField?.value ?? _personalityValue ?? string.Empty,
+            portraitAssetPath = _portraitTexture != null ? AssetDatabase.GetAssetPath(_portraitTexture) : string.Empty,
+            ttsServiceId = _ttsServiceValue ?? string.Empty,
+            ttsSpeakerId = _ttsSpeakerValue ?? string.Empty,
+            ttsStyleId = _ttsStyleValue,
+            agentServiceId = _agentServiceValue ?? string.Empty,
+            wakeWords = _wakeWords.FindAll(w => w != null).ConvertAll(w => new WakeWord(w.language, w.phrase)),
+            targetName = _target != null ? _target.name : string.Empty,
+            exportedAtUtc = DateTime.UtcNow.ToString("o"),
+        };
+
+        if (CompanionExportCache.Save(entry))
+        {
+            AssetDatabase.ImportAsset(CompanionExportCache.GetPath(characterUuid));
+        }
+
+        RefreshCacheList();
+    }
+
     // ─── Target selection ──────────────────────────────────────────────────────
 
     private void OnTargetChanged(ChangeEvent<UnityEngine.Object> evt)
     {
         _target = evt.newValue as GameObject;
+        _pendingUuid = string.Empty;
 
         CompanionDescripter existing = _target != null ? _target.GetComponent<CompanionDescripter>() : null;
         if (existing != null)
@@ -174,6 +397,7 @@ public class CompanionSDK_Exporter : EditorWindow
             }
         }
 
+        RefreshCacheList();
         Validate();
     }
 
@@ -205,16 +429,19 @@ public class CompanionSDK_Exporter : EditorWindow
             _ttsEngineValue = engineProp != null
                 ? (CompanionDescripter.TtsEngine)engineProp.enumValueIndex
                 : CompanionDescripter.TtsEngine.Coeiroink;
+            _ttsServiceValue = ttsProp.FindPropertyRelative("serviceId")?.stringValue ?? string.Empty;
             _ttsSpeakerValue = ttsProp.FindPropertyRelative("speakerId")?.stringValue ?? string.Empty;
             _ttsStyleValue = ttsProp.FindPropertyRelative("styleId")?.intValue ?? 0;
         }
         else
         {
             _ttsEngineValue = CompanionDescripter.TtsEngine.Coeiroink;
+            _ttsServiceValue = string.Empty;
             _ttsSpeakerValue = string.Empty;
             _ttsStyleValue = 0;
         }
 
+        _agentServiceValue = so.FindProperty("agentServiceId")?.stringValue ?? string.Empty;
         _portraitTexture = so.FindProperty("portrait")?.objectReferenceValue as Texture2D;
 
         ApplyValuesToFields();
@@ -227,8 +454,10 @@ public class CompanionSDK_Exporter : EditorWindow
         _wakeWords = new List<WakeWord>();
         _personalityValue = string.Empty;
         _ttsEngineValue = CompanionDescripter.TtsEngine.Coeiroink;
+        _ttsServiceValue = string.Empty;
         _ttsSpeakerValue = string.Empty;
         _ttsStyleValue = 0;
+        _agentServiceValue = string.Empty;
         _portraitTexture = null;
 
         ApplyValuesToFields();
@@ -244,9 +473,10 @@ public class CompanionSDK_Exporter : EditorWindow
         m_CallNameField?.SetValueWithoutNotify(_callNameValue);
         RebuildWakeWordList();
         m_PersonalityField?.SetValueWithoutNotify(_personalityValue);
-        m_TtsEngineField?.SetValueWithoutNotify(_ttsEngineValue);
+        ShowServiceChoices(m_TtsServiceField, _ttsServiceIds, DesktopAgentAppData.RoleTts, _ttsServiceValue);
         m_TtsSpeakerField?.SetValueWithoutNotify(_ttsSpeakerValue);
         m_TtsStyleField?.SetValueWithoutNotify(_ttsStyleValue);
+        ShowServiceChoices(m_AgentServiceField, _agentServiceIds, DesktopAgentAppData.RoleAgent, _agentServiceValue);
         UpdatePortraitPreview();
         UpdateUuidLabel();
     }
@@ -254,6 +484,12 @@ public class CompanionSDK_Exporter : EditorWindow
     private void UpdateUuidLabel()
     {
         if (m_UuidLabel == null) return;
+        if (!string.IsNullOrEmpty(_pendingUuid))
+        {
+            m_UuidLabel.text = $"キャラクター ID（UUID）: {_pendingUuid}（以前のエクスポートから読み込みました。次のエクスポートで保存します）";
+            return;
+        }
+
         string uuid = GetTargetDescriptor()?.CharacterUuid;
         m_UuidLabel.text = "キャラクター ID（UUID）: " + (string.IsNullOrEmpty(uuid) ? "未発行（初回のエクスポートで発行します）" : uuid);
     }
@@ -752,10 +988,18 @@ public class CompanionSDK_Exporter : EditorWindow
             if (_portraitTexture == null)
                 errors.Add(new ErrorContent($"[{CharacterPackageErrorCodes.WarnNoPortrait}] ポートレート画像が未設定です", ErrorLevel.Warning));
 
-            if (string.IsNullOrWhiteSpace(m_TtsSpeakerField?.value))
-                errors.Add(new ErrorContent($"[{CharacterPackageErrorCodes.WarnTtsUnset}] TTS の話者ID (speakerId) が未入力です", ErrorLevel.Warning));
+            if (string.IsNullOrWhiteSpace(_ttsServiceValue))
+                errors.Add(new ErrorContent($"[{CharacterPackageErrorCodes.WarnTtsUnset}] TTS（サービス）が未選択です（アプリの割り当て・既定の TTS を使います）", ErrorLevel.Warning));
+            else if (_appDataFolder != null && _appData.FindService(_ttsServiceValue, DesktopAgentAppData.RoleTts) == null)
+                errors.Add(new ErrorContent($"TTS のサービス「{_ttsServiceValue}」はこの PC の DesktopAgent に登録されていません（登録されていないアプリでは、アプリの既定の TTS を使います）", ErrorLevel.Warning));
 
-            errors.Add(new ErrorContent($"[{CharacterPackageErrorCodes.WarnAgentUnset}] エージェント（サービス）が未選択です（アプリの割り当て・既定のエージェントを使います）", ErrorLevel.Warning));
+            if (!string.IsNullOrWhiteSpace(_ttsServiceValue) && string.IsNullOrWhiteSpace(m_TtsSpeakerField?.value))
+                errors.Add(new ErrorContent("TTS の話者ID (speakerId) が未入力です（エンジンの既定の話者を使います）", ErrorLevel.Warning));
+
+            if (string.IsNullOrWhiteSpace(_agentServiceValue))
+                errors.Add(new ErrorContent($"[{CharacterPackageErrorCodes.WarnAgentUnset}] エージェント（サービス）が未選択です（アプリの割り当て・既定のエージェントを使います）", ErrorLevel.Warning));
+            else if (_appDataFolder != null && _appData.FindService(_agentServiceValue, DesktopAgentAppData.RoleAgent) == null)
+                errors.Add(new ErrorContent($"エージェントのサービス「{_agentServiceValue}」はこの PC の DesktopAgent に登録されていません（登録されていないアプリでは、アプリの既定のエージェントを使います）", ErrorLevel.Warning));
 
             ValidateWakeWords(errors, ref hasCritical);
         }
@@ -822,6 +1066,8 @@ public class CompanionSDK_Exporter : EditorWindow
             if (uuidError != null) EditorUtility.DisplayDialog("エクスポート不可", uuidError, "OK");
             return;
         }
+
+        if (!ConfirmOverwriteInApp(characterUuid)) return;
 
         string assetPath = ResolveOrSnapshotPrefabAssetPath(_target, out string resolveError, out bool isTemporarySnapshot);
         if (string.IsNullOrEmpty(assetPath))
@@ -951,6 +1197,8 @@ public class CompanionSDK_Exporter : EditorWindow
                         "出力したパッケージの検証に失敗しました:\n" + string.Join("\n", inspection.Issues), "OK");
                     return;
                 }
+
+                SaveExportCache(characterUuid);
 
                 string resultMessage = $"キャラクターのパッケージを出力しました:\n{savePath}\n\n" +
                     $"キャラクター ID: {characterUuid}\n\n" +
@@ -1371,7 +1619,6 @@ public class CompanionSDK_Exporter : EditorWindow
 
         // 2. 現在の入力内容から CompanionCharacterData を作成する
         string nameValue = m_NameField?.value ?? string.Empty;
-        var engineValue = (CompanionDescripter.TtsEngine)(m_TtsEngineField?.value ?? CompanionDescripter.TtsEngine.Coeiroink);
 
         string portraitBase64 = string.Empty;
         if (_portraitTexture != null)
@@ -1390,14 +1637,15 @@ public class CompanionSDK_Exporter : EditorWindow
         var data = new CompanionCharacterData
         {
             schemaVersion = CompanionCharacterData.CurrentSchemaVersion,
-            characterId = 0, // characterId は DesktopAgent 側で未使用IDへ自動割り当てされる
             characterName = nameValue,
             callName = GetEffectiveCallName(),
             personalityPrompt = m_PersonalityField?.value ?? string.Empty,
             portraitPngBase64 = portraitBase64,
-            ttsEngine = engineValue.ToString(),
+            ttsEngine = _ttsEngineValue.ToString(),
+            ttsServiceId = (_ttsServiceValue ?? string.Empty).Trim(),
             ttsSpeakerId = m_TtsSpeakerField?.value ?? string.Empty,
             ttsStyleId = m_TtsStyleField?.value ?? 0,
+            agentServiceId = (_agentServiceValue ?? string.Empty).Trim(),
             wakeWords = BuildExportWakeWords(out _),
         };
 
@@ -1458,7 +1706,7 @@ public class CompanionSDK_Exporter : EditorWindow
             return null;
         }
 
-        string uuid = GetTargetDescriptor()?.CharacterUuid ?? string.Empty;
+        string uuid = GetEffectiveUuid();
         bool regenerate = false;
         var duplicate = FindDuplicateUuidOwner();
         if (duplicate != null)
@@ -1510,8 +1758,34 @@ public class CompanionSDK_Exporter : EditorWindow
             }
         }
 
+        _pendingUuid = string.Empty;
         UpdateUuidLabel();
         return uuid;
+    }
+
+    /// <summary>次のエクスポートで使う UUID（以前のエクスポートから読み込んだもの → ターゲットの CompanionDescripter の順）。</summary>
+    private string GetEffectiveUuid()
+    {
+        if (Guid.TryParseExact(_pendingUuid, "D", out _)) return _pendingUuid;
+        return GetTargetDescriptor()?.CharacterUuid ?? string.Empty;
+    }
+
+    /// <summary>
+    /// DesktopAgent に同じ UUID のキャラクターが読み込み済みなら、上書きになることを確かめる（spec/data.md §3）。
+    /// 続けるなら true。DesktopAgent のデータが見つからない場合は確かめない。
+    /// </summary>
+    private bool ConfirmOverwriteInApp(string characterUuid)
+    {
+        LoadAppData();
+        var loaded = _appData.FindCharacter(characterUuid);
+        if (loaded == null) return true;
+
+        return EditorUtility.DisplayDialog("DesktopAgent のキャラクターの上書き",
+            $"この PC の DesktopAgent には、同じキャラクター ID のキャラクター「{loaded.displayName}」が読み込まれています。\n\n"
+            + "出力したパッケージを DesktopAgent に追加すると、そのキャラクターが新しい内容で置き換えられます"
+            + "（アプリの設定でキャラクターごとに変えた内容は残ります）。\n\n"
+            + $"キャラクター ID: {characterUuid}",
+            "出力する", "キャンセル");
     }
 
     /// <summary>入力内容と UUID を CompanionDescripter に書き込む（次回にターゲットを選んだときに読み込まれる）。</summary>
@@ -1526,8 +1800,10 @@ public class CompanionSDK_Exporter : EditorWindow
 
         var tts = so.FindProperty("ttsProfile");
         tts.FindPropertyRelative("engine").enumValueIndex = (int)_ttsEngineValue;
+        tts.FindPropertyRelative("serviceId").stringValue = (_ttsServiceValue ?? string.Empty).Trim();
         tts.FindPropertyRelative("speakerId").stringValue = _ttsSpeakerValue ?? string.Empty;
         tts.FindPropertyRelative("styleId").intValue = _ttsStyleValue;
+        so.FindProperty("agentServiceId").stringValue = (_agentServiceValue ?? string.Empty).Trim();
 
         var wakeWords = so.FindProperty("wakeWords");
         var entered = _wakeWords.FindAll(w => w != null);
@@ -1546,7 +1822,7 @@ public class CompanionSDK_Exporter : EditorWindow
     private CompanionDescripter FindDuplicateUuidOwner()
     {
         var own = GetTargetDescriptor();
-        string uuid = own?.CharacterUuid;
+        string uuid = GetEffectiveUuid();
         if (string.IsNullOrEmpty(uuid)) return null;
 
         foreach (var other in UnityEngine.Object.FindObjectsByType<CompanionDescripter>(FindObjectsInactive.Include))

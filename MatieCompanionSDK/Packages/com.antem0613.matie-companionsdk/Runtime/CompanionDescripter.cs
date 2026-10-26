@@ -22,11 +22,16 @@ public class CompanionDescripter : MonoBehaviour
         Coeiroink = 0,
     }
 
-    /// <summary>キャラクターの TTS プロファイル（使用エンジンと話者設定）。</summary>
+    /// <summary>
+    /// キャラクターの TTS プロファイル（既定で使う TTS のサービスと話者）。
+    /// <see cref="engine"/> は古いデータとの互換のために残している（エンジンはアプリのサービスの設定で決まる）。
+    /// </summary>
     [System.Serializable]
     public class TtsProfile
     {
         public TtsEngine engine = TtsEngine.Coeiroink;
+        /// <summary>既定で使う TTS のサービスの id（DesktopAgent に登録済みのもの。空なら指定なし）。</summary>
+        public string serviceId = string.Empty;
         public string speakerId = string.Empty;
         public int styleId = 0;
     }
@@ -39,10 +44,7 @@ public class CompanionDescripter : MonoBehaviour
     /// </summary>
     [SerializeField] private string characterUuid = "";
 
-    /// <summary>
-    /// optionVal に直接対応するキャラクター識別子。
-    /// SDK 作成時に自動割り当てされることを想定。現在は手動設定。
-    /// </summary>
+    /// <summary>使わない（キャラクターの ID は <see cref="characterUuid"/>）。シーンのデータを壊さないために残している。</summary>
     [SerializeField] private int characterId = 0;
 
     /// <summary>キャラクターの呼び名（ユーザーから呼びかけられる際の名前）。</summary>
@@ -60,6 +62,9 @@ public class CompanionDescripter : MonoBehaviour
     /// <summary>キャラクターが使用する TTS プロファイル。</summary>
     [SerializeField] private TtsProfile ttsProfile = new TtsProfile();
 
+    /// <summary>既定で使うエージェントのサービスの id（DesktopAgent に登録済みのもの。空なら指定なし）。</summary>
+    [SerializeField] private string agentServiceId = "";
+
     /// <summary>音声でキャラクターを呼び出す起動ワード（言語ごと）。空の場合は呼び名から生成される。</summary>
     [SerializeField] private System.Collections.Generic.List<Antem0613.MatieCoreSDK.WakeWord> wakeWords = new System.Collections.Generic.List<Antem0613.MatieCoreSDK.WakeWord>();
 
@@ -76,11 +81,6 @@ public class CompanionDescripter : MonoBehaviour
             catch { return string.Empty; }
         }
     }
-
-    /// <summary>
-    /// optionVal として使用するキャラクター識別子。
-    /// </summary>
-    public int CharacterId => characterId;
 
     /// <summary>キャラクターの UUID。未発行なら空文字。</summary>
     public string CharacterUuid => characterUuid ?? string.Empty;
@@ -104,4 +104,7 @@ public class CompanionDescripter : MonoBehaviour
     /// キャラクターの TTS プロファイル。未設定の場合もデフォルトインスタンスを返す。
     /// </summary>
     public TtsProfile Voice => ttsProfile ?? new TtsProfile();
+
+    /// <summary>既定で使うエージェントのサービスの id。未設定の場合は空文字を返す。</summary>
+    public string AgentServiceId => agentServiceId ?? string.Empty;
 }
