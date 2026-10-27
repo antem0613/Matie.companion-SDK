@@ -1,0 +1,395 @@
+using System;
+using System.Collections.Generic;
+using UnityEditor;
+using UnityEditor.Animations;
+using UnityEngine;
+
+namespace Antem0613.MatieCoreSDK.Editor
+{
+    /// <summary>
+    /// キャラクターのコントローラーを組み立てる（DesktopAgent の既定のコントローラーと、SDK のマージで共通。spec/sdk.md §2.5）。
+    /// 必須の状態（<see cref="CompanionAnimatorState"/>）ごとにサブステートマシンを作り、中身（<see cref="CompanionStateContent"/>）を差し込む。
+    /// ルートには状態を置かず、サブステートマシンを抜けたら、パラメーターで次の状態に振り分ける。
+    /// どのサブステートマシンにも、合図（<see cref="CompanionStateSignal"/>）を付ける。歩きの中の状態には、タグ Walk を付ける
+    /// </summary>
+    public static class CompanionControllerBuilder
+    {
+        public const float DefaultBlend = 0.25f;
+
+        /// <summary>サブステートマシンの名前（状態の種類の名前と同じ）</summary>
+        public static string MachineName(CompanionAnimatorState slot) => slot.ToString();
+
+        static readonly CompanionAnimatorState[] Slots =
+        {
+            CompanionAnimatorState.Idle, CompanionAnimatorState.Walk, CompanionAnimatorState.Sit, CompanionAnimatorState.WindowSit,
+            CompanionAnimatorState.Grabbed, CompanionAnimatorState.Falling, CompanionAnimatorState.Landing,
+        };
+
+        public sealed class Settings
+        {
+            /// <summary>既定の中身のクリップを名前で探す（見つからなければ null。その状態は動きのない状態になる）</summary>
+            public Func<string, AnimationClip> FindClip = _ => null;
+
+            /// <summary>状態ごとの中身。入っていない状態は既定の中身（<see cref="CompanionStateContent.Default"/>）</summary>
+            public Dictionary<CompanionAnimatorState, CompanionStateContent> Contents = new Dictionary<CompanionAnimatorState, CompanionStateContent>();
+        }
+
+        public sealed class Result
+        {
+            public AnimatorController Controller;
+            /// <summary>見つからなかったクリップの名前（既定の中身）</summary>
+            public readonly List<string> MissingClips = new List<string>();
+            /// <summary>作者の中身を差し込むときの注意（無視した Any State の遷移、予約名と同じパラメーターなど）</summary>
+            public readonly List<string> Warnings = new List<string>();
+        }
+
+        /// <summary>
+        /// assetPath にコントローラーを作る（すでにあれば消して作り直す）
+        /// </summary>
+        public static Result Build(string assetPath, Settings settings)
+        {
+            settings ??= new Settings();
+            var result = new Result();
+
+            AssetDatabase.DeleteAsset(assetPath);
+            var controller = AnimatorController.CreateAnimatorControllerAtPath(assetPath);
+            result.Controller = controller;
+            AddReservedParameters(controller);
+
+            var root = controller.layers[0].stateMachine;
+            root.anyStatePosition = new Vector3(-300f, -100f);
+            root.entryPosition = new Vector3(-300f, 200f);
+            root.exitPosition = new Vector3(900f, 200f);
+
+            var machines = new Dictionary<CompanionAnimatorState, AnimatorStateMachine>();
+            var preSelectors = new List<RandomMotionSelectorSettings>();
+            for (int i = 0; i < Slots.Length; i++)
+            {
+                var slot = Slots[i];
+                var machine = root.AddStateMachine(MachineName(slot), new Vector3(300f, i * 100f));
+                machines[slot] = machine;
+
+                if (!settings.Contents.TryGetValue(slot, out var content) || content == null)
+                {
+                    content = CompanionStateContent.Default;
+                }
+
+                var context = new Context(controller, slot, settings.FindClip, result, preSelectors);
+                content.Build(context, machine);
+
+                machine.AddStateMachineBehaviour<CompanionStateSignal>().state = slot;
+                if (slot == CompanionAnimatorState.Walk)
+                {
+                    TagAllStates(machine, CompanionAnimatorParameters.WalkStateTag, result);
+                }
+
+                //座りのオフセットは、待機・歩き・掴まれ・落下に入ったら外す
+                if (slot == CompanionAnimatorState.Idle || slot == CompanionAnimatorState.Walk
+                    || slot == CompanionAnimatorState.Grabbed || slot == CompanionAnimatorState.Falling)
+                {
+                    machine.AddStateMachineBehaviour<SetCharacterYOffset>().useDefaultOffset = true;
+                }
+            }
+
+            //中身が Entry で振り分けるための値を、入る前の状態で選んでおく（既定の座りの系統など）
+            foreach (var selector in preSelectors)
+            {
+                foreach (var slot in Slots)
+                {
+                    if (selector.ExceptSlots.Contains(slot)) continue;
+                    selector.ApplyTo(machines[slot].AddStateMachineBehaviour<RandomMotionSelector>());
+                }
+            }
+
+            AddRouting(root, machines);
+            if (machines[CompanionAnimatorState.Idle].defaultState != null)
+            {
+                root.defaultState = machines[CompanionAnimatorState.Idle].defaultState;
+            }
+
+            EditorUtility.SetDirty(controller);
+            AssetDatabase.SaveAssets();
+            return result;
+        }
+
+        static void AddReservedParameters(AnimatorController controller)
+        {
+            controller.AddParameter(CompanionAnimatorParameters.GroundAction, AnimatorControllerParameterType.Int);
+            controller.AddParameter(CompanionAnimatorParameters.IsOnWindow, AnimatorControllerParameterType.Bool);
+            controller.AddParameter(CompanionAnimatorParameters.IsGrabbed, AnimatorControllerParameterType.Bool);
+            controller.AddParameter(CompanionAnimatorParameters.IsFalling, AnimatorControllerParameterType.Bool);
+            controller.AddParameter(CompanionAnimatorParameters.IsSpeaking, AnimatorControllerParameterType.Bool);
+            controller.AddParameter(CompanionAnimatorParameters.IsThinking, AnimatorControllerParameterType.Bool);
+            controller.AddParameter(CompanionAnimatorParameters.Facing, AnimatorControllerParameterType.Int);
+            controller.AddParameter(CompanionAnimatorParameters.AgentActivity, AnimatorControllerParameterType.Int);
+            controller.AddParameter(CompanionAnimatorParameters.OnClicked, AnimatorControllerParameterType.Trigger);
+            controller.AddParameter(CompanionAnimatorParameters.OnTalkedTo, AnimatorControllerParameterType.Trigger);
+            controller.AddParameter(CompanionAnimatorParameters.OnLanded, AnimatorControllerParameterType.Trigger);
+            controller.AddParameter(CompanionAnimatorParameters.OnSpawned, AnimatorControllerParameterType.Trigger);
+        }
+
+        /// <summary>
+        /// Entry と、各サブステートマシンを抜けた後の行き先。
+        /// サブステートマシンの Exit は親の Entry の振り分けを使わず親の既定の状態に入るため、抜けた後の行き先はすべて明示する
+        /// </summary>
+        static void AddRouting(AnimatorStateMachine root, Dictionary<CompanionAnimatorState, AnimatorStateMachine> machines)
+        {
+            var grabbed = machines[CompanionAnimatorState.Grabbed];
+            var falling = machines[CompanionAnimatorState.Falling];
+            var landing = machines[CompanionAnimatorState.Landing];
+
+            foreach (var (destination, conditions) in GroundRoutes(machines))
+            {
+                var entry = root.AddEntryTransition(destination);
+                foreach (var c in conditions) entry.AddCondition(c.mode, c.threshold, c.parameter);
+            }
+
+            foreach (var slot in Slots)
+            {
+                var source = machines[slot];
+                bool airborne = slot == CompanionAnimatorState.Grabbed || slot == CompanionAnimatorState.Falling;
+                foreach (var (destination, conditions) in GroundRoutes(machines))
+                {
+                    //掴まれ・落下を抜けたら、地面の行動の前に必ず着地する
+                    if (airborne && destination != grabbed && destination != falling) continue;
+
+                    var transition = root.AddStateMachineTransition(source, destination);
+                    foreach (var c in conditions) transition.AddCondition(c.mode, c.threshold, c.parameter);
+                }
+
+                //どれにも当たらなければ、掴まれ・落下からは着地、それ以外からは待機へ
+                root.AddStateMachineTransition(source, airborne ? landing : machines[CompanionAnimatorState.Idle]);
+            }
+        }
+
+        /// <summary>
+        /// 振り分けの順（先に当たったものへ）: 掴まれ → 落下 → ウィンドウの上 → GroundAction の行動
+        /// </summary>
+        static IEnumerable<(AnimatorStateMachine, AnimatorCondition[])> GroundRoutes(Dictionary<CompanionAnimatorState, AnimatorStateMachine> machines)
+        {
+            yield return (machines[CompanionAnimatorState.Grabbed], new[] { If(CompanionAnimatorParameters.IsGrabbed) });
+            yield return (machines[CompanionAnimatorState.Falling], new[] { If(CompanionAnimatorParameters.IsFalling) });
+            yield return (machines[CompanionAnimatorState.WindowSit], new[] { If(CompanionAnimatorParameters.IsOnWindow) });
+            yield return (machines[CompanionAnimatorState.Idle], new[] { GroundActionIs(CompanionAnimatorParameters.GroundActionIdle), IfNot(CompanionAnimatorParameters.IsOnWindow) });
+            yield return (machines[CompanionAnimatorState.Walk], new[] { GroundActionIs(CompanionAnimatorParameters.GroundActionWalk), IfNot(CompanionAnimatorParameters.IsOnWindow) });
+            yield return (machines[CompanionAnimatorState.Sit], new[] { GroundActionIs(CompanionAnimatorParameters.GroundActionSit), IfNot(CompanionAnimatorParameters.IsOnWindow) });
+        }
+
+        static void TagAllStates(AnimatorStateMachine machine, string tag, Result result)
+        {
+            foreach (var child in machine.states)
+            {
+                if (!string.IsNullOrEmpty(child.state.tag) && child.state.tag != tag)
+                {
+                    result.Warnings.Add($"The tag '{child.state.tag}' of the walk state '{child.state.name}' was replaced with '{tag}'.");
+                }
+                child.state.tag = tag;
+            }
+
+            foreach (var child in machine.stateMachines)
+            {
+                TagAllStates(child.stateMachine, tag, result);
+            }
+        }
+
+        internal static AnimatorCondition If(string parameter) => new AnimatorCondition { mode = AnimatorConditionMode.If, parameter = parameter };
+        internal static AnimatorCondition IfNot(string parameter) => new AnimatorCondition { mode = AnimatorConditionMode.IfNot, parameter = parameter };
+        internal static AnimatorCondition GroundActionIs(int value) => new AnimatorCondition { mode = AnimatorConditionMode.Equals, threshold = value, parameter = CompanionAnimatorParameters.GroundAction };
+        internal static AnimatorCondition GroundActionIsNot(int value) => new AnimatorCondition { mode = AnimatorConditionMode.NotEqual, threshold = value, parameter = CompanionAnimatorParameters.GroundAction };
+
+        /// <summary>
+        /// 中身を作るときに使う。状態の種類ごとの「抜ける」条件を持つ
+        /// </summary>
+        public sealed class Context
+        {
+            readonly Func<string, AnimationClip> _findClip;
+            readonly Result _result;
+            readonly List<RandomMotionSelectorSettings> _preSelectors;
+
+            public AnimatorController Controller { get; }
+            public CompanionAnimatorState Slot { get; }
+
+            internal Context(AnimatorController controller, CompanionAnimatorState slot, Func<string, AnimationClip> findClip, Result result,
+                List<RandomMotionSelectorSettings> preSelectors)
+            {
+                Controller = controller;
+                Slot = slot;
+                _findClip = findClip ?? (_ => null);
+                _result = result;
+                _preSelectors = preSelectors;
+            }
+
+            public void Warn(string message) => _result.Warnings.Add($"[{Slot}] {message}");
+
+            /// <summary>
+            /// 行動が変わった（この状態の種類から次へ移る）ときの条件。どれか 1 つで抜ける。着地にはない（動きが終わったら抜ける）
+            /// </summary>
+            public AnimatorCondition[][] ActionChangedConditions
+            {
+                get
+                {
+                    switch (Slot)
+                    {
+                        case CompanionAnimatorState.Idle: return new[] { new[] { GroundActionIsNot(CompanionAnimatorParameters.GroundActionIdle) } };
+                        case CompanionAnimatorState.Walk: return new[] { new[] { GroundActionIsNot(CompanionAnimatorParameters.GroundActionWalk) } };
+                        case CompanionAnimatorState.Sit: return new[] { new[] { GroundActionIsNot(CompanionAnimatorParameters.GroundActionSit) } };
+                        case CompanionAnimatorState.WindowSit: return new[] { new[] { IfNot(CompanionAnimatorParameters.IsOnWindow) } };
+                        case CompanionAnimatorState.Grabbed: return new[] { new[] { IfNot(CompanionAnimatorParameters.IsGrabbed) } };
+                        case CompanionAnimatorState.Falling: return new[] { new[] { IfNot(CompanionAnimatorParameters.IsFalling) } };
+                        default: return new AnimatorCondition[0][];
+                    }
+                }
+            }
+
+            /// <summary>
+            /// 割り込み（掴まれた・落ちた）の条件。終わりの動きを待たずにすぐ抜ける
+            /// </summary>
+            public AnimatorCondition[][] InterruptConditions
+            {
+                get
+                {
+                    switch (Slot)
+                    {
+                        case CompanionAnimatorState.Grabbed: return new AnimatorCondition[0][];
+                        case CompanionAnimatorState.Falling: return new[] { new[] { If(CompanionAnimatorParameters.IsGrabbed) } };
+                        default: return new[] { new[] { If(CompanionAnimatorParameters.IsGrabbed) }, new[] { If(CompanionAnimatorParameters.IsFalling) } };
+                    }
+                }
+            }
+
+            /// <summary>
+            /// 状態に、抜ける遷移を足す。行動が変わったら endState へ（null なら Exit へ）、割り込みならすぐ Exit へ
+            /// </summary>
+            public void AddLeaveTransitions(AnimatorState from, AnimatorState endState, float duration = DefaultBlend)
+            {
+                foreach (var conditions in InterruptConditions)
+                {
+                    AddConditions(AddTransition(from, null, null, Mathf.Min(duration, 0.1f)), conditions);
+                }
+
+                foreach (var conditions in ActionChangedConditions)
+                {
+                    AddConditions(AddTransition(from, endState, null, duration), conditions);
+                }
+            }
+
+            /// <summary>
+            /// 終わりの状態に、割り込みと、動きが終わったら Exit へ抜ける遷移を足す
+            /// </summary>
+            public void AddEndStateTransitions(AnimatorState endState, float exitTime = 0.9f)
+            {
+                foreach (var conditions in InterruptConditions)
+                {
+                    AddConditions(AddTransition(endState, null, null, 0.1f), conditions);
+                }
+
+                AddTransition(endState, null, exitTime);
+            }
+
+            /// <summary>
+            /// 遷移を足す。to が null なら Exit へ。exitTime が null なら終了時間なし（条件だけで遷移する）
+            /// </summary>
+            public AnimatorStateTransition AddTransition(AnimatorState from, AnimatorState to, float? exitTime, float duration = DefaultBlend)
+            {
+                var transition = to != null ? from.AddTransition(to) : from.AddExitTransition();
+                transition.hasExitTime = exitTime.HasValue;
+                transition.exitTime = exitTime ?? 0f;
+                transition.hasFixedDuration = true;
+                transition.duration = duration;
+                return transition;
+            }
+
+            public static void AddConditions(AnimatorStateTransition transition, AnimatorCondition[] conditions)
+            {
+                foreach (var c in conditions) transition.AddCondition(c.mode, c.threshold, c.parameter);
+            }
+
+            /// <summary>
+            /// クリップを名前で探して状態を作る。見つからなければ動きのない状態を作り、見つからなかったことを記録する
+            /// </summary>
+            public AnimatorState AddClipState(AnimatorStateMachine machine, string name, string clipName, Vector3 position)
+            {
+                var state = machine.AddState(name, position);
+                state.writeDefaultValues = true;
+                var clip = string.IsNullOrEmpty(clipName) ? null : _findClip(clipName);
+                if (clip != null)
+                {
+                    state.motion = clip;
+                } else
+                {
+                    RecordMissingClip(clipName);
+                }
+
+                return state;
+            }
+
+            public bool HasClip(string clipName)
+            {
+                if (string.IsNullOrEmpty(clipName)) return false;
+                if (_findClip(clipName) != null) return true;
+
+                RecordMissingClip(clipName);
+                return false;
+            }
+
+            public void RecordMissingClip(string clipName)
+            {
+                if (!string.IsNullOrEmpty(clipName) && !_result.MissingClips.Contains(clipName)) _result.MissingClips.Add(clipName);
+            }
+
+            /// <summary>
+            /// パラメーターを足す。同じ名前で同じ型のものがあれば足さない。予約名や、型の違う同じ名前は足さずに警告する
+            /// </summary>
+            public bool AddParameter(string name, AnimatorControllerParameterType type)
+            {
+                foreach (var existing in Controller.parameters)
+                {
+                    if (existing.name != name) continue;
+                    if (existing.type == type && !CompanionAnimatorParameters.IsReserved(name)) return true;
+
+                    Warn(CompanionAnimatorParameters.IsReserved(name)
+                        ? $"The parameter '{name}' is reserved by the app and was not added."
+                        : $"The parameter '{name}' already exists as {existing.type} and was not added as {type}.");
+                    return false;
+                }
+
+                Controller.AddParameter(name, type);
+                return true;
+            }
+
+            /// <summary>
+            /// 中身の Entry で振り分けるための値を、ほかの状態の種類にいる間に選んでおく（exceptSlots には付けない）
+            /// </summary>
+            public void RequirePreSelector(string parameter, float[] weights, params CompanionAnimatorState[] exceptSlots)
+            {
+                foreach (var existing in _preSelectors)
+                {
+                    if (existing.Parameter == parameter) return;
+                }
+
+                AddParameter(parameter, AnimatorControllerParameterType.Int);
+                _preSelectors.Add(new RandomMotionSelectorSettings(parameter, weights, exceptSlots));
+            }
+        }
+
+        internal sealed class RandomMotionSelectorSettings
+        {
+            public readonly string Parameter;
+            public readonly float[] Weights;
+            public readonly HashSet<CompanionAnimatorState> ExceptSlots;
+
+            public RandomMotionSelectorSettings(string parameter, float[] weights, CompanionAnimatorState[] exceptSlots)
+            {
+                Parameter = parameter;
+                Weights = weights;
+                ExceptSlots = new HashSet<CompanionAnimatorState>(exceptSlots ?? new CompanionAnimatorState[0]);
+            }
+
+            public void ApplyTo(RandomMotionSelector selector)
+            {
+                selector.parameterName = Parameter;
+                selector.weights = (float[])Weights.Clone();
+            }
+        }
+    }
+}
