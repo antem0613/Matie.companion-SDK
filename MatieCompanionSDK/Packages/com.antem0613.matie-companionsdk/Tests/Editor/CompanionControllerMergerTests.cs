@@ -1,0 +1,78 @@
+using System.Linq;
+using Antem0613.MatieCoreSDK;
+using NUnit.Framework;
+using UnityEditor;
+using UnityEditor.Animations;
+using UnityEngine;
+
+/// <summary>
+/// アニメーションの設定のマージ（CompanionControllerMerger）のテスト
+/// </summary>
+class CompanionControllerMergerTests
+{
+    const string Folder = "Assets/MatieCompanionSDKTestTemp";
+    const string OutputPath = Folder + "/Merged.controller";
+
+    GameObject _character;
+
+    [SetUp]
+    public void SetUp()
+    {
+        AssetDatabase.DeleteAsset(Folder);
+        AssetDatabase.CreateFolder("Assets", "MatieCompanionSDKTestTemp");
+        _character = new GameObject("Character", typeof(Animator), typeof(CompanionAnimationSettings));
+    }
+
+    [TearDown]
+    public void TearDown()
+    {
+        Object.DestroyImmediate(_character);
+        AssetDatabase.DeleteAsset(Folder);
+    }
+
+    static AnimatorStateMachine Machine(AnimatorController controller, CompanionAnimatorState slot)
+    {
+        return controller.layers[0].stateMachine.stateMachines.Single(m => m.stateMachine.name == slot.ToString()).stateMachine;
+    }
+
+    [Test]
+    public void Build_UsesTheControllerSetForTheState()
+    {
+        var source = AnimatorController.CreateAnimatorControllerAtPath(Folder + "/MySit.controller");
+        source.layers[0].stateMachine.AddState("MySitLoop");
+        source.layers[0].stateMachine.AddState("StandUp");
+        var settings = _character.GetComponent<CompanionAnimationSettings>();
+        settings.sit.controller = source;
+        settings.sit.endStateName = "StandUp";
+
+        var result = CompanionControllerMerger.Build(settings, isHumanoid: true, OutputPath);
+
+        var sit = Machine(result.Controller, CompanionAnimatorState.Sit);
+        CollectionAssert.AreEquivalent(new[] { "MySitLoop", "StandUp" }, sit.states.Select(s => s.state.name));
+        //指定しなかった待機は既定の中身（Hub がある）
+        Assert.IsTrue(Machine(result.Controller, CompanionAnimatorState.Idle).states.Any(s => s.state.name == "Hub"));
+    }
+
+    [Test]
+    public void Build_OverrideController_FallsBackToDefaultWithWarning()
+    {
+        var source = AnimatorController.CreateAnimatorControllerAtPath(Folder + "/Base.controller");
+        var overrideController = new AnimatorOverrideController(source) { name = "Override" };
+        var settings = _character.GetComponent<CompanionAnimationSettings>();
+        settings.walk.controller = overrideController;
+
+        var result = CompanionControllerMerger.Build(settings, isHumanoid: true, OutputPath);
+
+        Assert.IsTrue(result.Warnings.Any(w => w.Contains("Override")));
+        Assert.AreEqual(1, Machine(result.Controller, CompanionAnimatorState.Walk).states.Length);
+    }
+
+    [Test]
+    public void Build_Generic_DefaultContentsHaveNoMotion()
+    {
+        var result = CompanionControllerMerger.Build(null, isHumanoid: false, OutputPath);
+
+        var walk = Machine(result.Controller, CompanionAnimatorState.Walk);
+        Assert.IsTrue(walk.states.All(s => s.state.motion == null));
+    }
+}

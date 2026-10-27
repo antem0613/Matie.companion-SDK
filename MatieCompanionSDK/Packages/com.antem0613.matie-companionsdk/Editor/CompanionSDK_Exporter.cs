@@ -1077,6 +1077,8 @@ public class CompanionSDK_Exporter : EditorWindow
         }
 
         string companionDataAssetPath = null;
+        string mergedControllerPath = null;
+        var mergeWarnings = new List<string>();
 
         try
         {
@@ -1084,6 +1086,12 @@ public class CompanionSDK_Exporter : EditorWindow
             {
                 EditorUtility.DisplayDialog("エクスポート不可",
                     $"[{CharacterPackageErrorCodes.CharHierarchyNotPreserved}] プレハブにしたときに親子関係（オブジェクトの数）が変わりました。Console を確認してください。", "OK");
+                return;
+            }
+
+            if (!MergeAnimatorControllerIntoPrefab(assetPath, out mergedControllerPath, mergeWarnings))
+            {
+                EditorUtility.DisplayDialog("エクスポート失敗", "アニメーターのコントローラーのマージに失敗しました。Console を確認してください。", "OK");
                 return;
             }
 
@@ -1204,6 +1212,7 @@ public class CompanionSDK_Exporter : EditorWindow
                     $"キャラクター ID: {characterUuid}\n\n" +
                     "DesktopAgent の設定画面のキャラクターのページにある「キャラクターを追加」から読み込んでください。";
 
+                bundleWarnings.AddRange(mergeWarnings);
                 if (bundleWarnings.Count > 0)
                 {
                     resultMessage += "\n\n⚠ 次の点を確認してください:\n" + string.Join("\n", bundleWarnings);
@@ -1228,6 +1237,12 @@ public class CompanionSDK_Exporter : EditorWindow
             if (!string.IsNullOrEmpty(companionDataAssetPath))
             {
                 AssetDatabase.DeleteAsset(companionDataAssetPath);
+            }
+
+            // マージしたコントローラーも毎回作り直すので片付ける
+            if (!string.IsNullOrEmpty(mergedControllerPath))
+            {
+                AssetDatabase.DeleteAsset(mergedControllerPath);
             }
         }
     }
@@ -1594,6 +1609,57 @@ public class CompanionSDK_Exporter : EditorWindow
     /// </summary>
     /// <param name="assetPath">プレハブアセットのパス。</param>
     /// <param name="companionDataAssetPath">書き出した JSON アセットのパス（成功時）。</param>
+    private static bool MergeAnimatorControllerIntoPrefab(string assetPath, out string mergedControllerPath, List<string> warnings)
+    {
+        // アニメーションの設定（CompanionAnimationSettings）を既定のコントローラーにマージし、プレハブの Animator に設定する（spec/sdk.md §2.5）。
+        // Animator にもとから設定されているコントローラーは使わない。設定のコンポーネントはバンドルに入れないので取り除く
+        string dir = Path.GetDirectoryName(assetPath)?.Replace('\\', '/') ?? GeneratedAssetsFolder;
+        mergedControllerPath = $"{dir}/{Path.GetFileNameWithoutExtension(assetPath)}_controller.controller";
+
+        GameObject editableRoot = PrefabUtility.LoadPrefabContents(assetPath);
+        if (editableRoot == null) return false;
+
+        try
+        {
+            var animator = editableRoot.GetComponent<Animator>();
+            if (animator == null) return false;
+
+            var settings = editableRoot.GetComponent<CompanionAnimationSettings>();
+            bool isHumanoid = animator.avatar != null && animator.avatar.isHuman;
+            var result = CompanionControllerMerger.Build(settings, isHumanoid, mergedControllerPath);
+            if (result.Controller == null) return false;
+
+            if (animator.runtimeAnimatorController != null)
+            {
+                warnings.Add($"Animator に設定されていたコントローラー（{animator.runtimeAnimatorController.name}）は使わず、アニメーションの設定からマージしたものに置き換えました。");
+            }
+            if (result.MissingClips.Count > 0 && isHumanoid)
+            {
+                warnings.Add("既定の動きのクリップが見つからなかった状態は、動きのない状態になります: " + string.Join(", ", result.MissingClips));
+            }
+            warnings.AddRange(result.Warnings);
+
+            animator.runtimeAnimatorController = result.Controller;
+            animator.applyRootMotion = false;
+            if (settings != null)
+            {
+                UnityEngine.Object.DestroyImmediate(settings, true);
+            }
+
+            PrefabUtility.SaveAsPrefabAsset(editableRoot, assetPath);
+        }
+        finally
+        {
+            PrefabUtility.UnloadPrefabContents(editableRoot);
+        }
+
+        foreach (var warning in warnings)
+        {
+            Debug.LogWarning($"{nameof(CompanionSDK_Exporter)}: {warning}");
+        }
+        return true;
+    }
+
     private bool WriteCompanionDataAndStripDescriptor(string assetPath, out string companionDataAssetPath)
     {
         companionDataAssetPath = null;
