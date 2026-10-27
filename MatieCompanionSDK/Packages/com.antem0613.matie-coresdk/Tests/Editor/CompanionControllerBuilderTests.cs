@@ -128,6 +128,7 @@ namespace Antem0613.MatieCoreSDK.Editor.Tests
             var source = AnimatorController.CreateAnimatorControllerAtPath(Folder + "/Source.controller");
             source.AddParameter("MyParam", AnimatorControllerParameterType.Float);
             source.AddParameter(CompanionAnimatorParameters.GroundAction, AnimatorControllerParameterType.Bool);
+            source.AddParameter(CompanionAnimatorParameters.IsSpeaking, AnimatorControllerParameterType.Bool);
             var root = source.layers[0].stateMachine;
             var a = root.AddState("A");
             a.motion = Clip("ClipA");
@@ -176,7 +177,9 @@ namespace Antem0613.MatieCoreSDK.Editor.Tests
 
             Assert.IsTrue(result.Controller.parameters.Any(p => p.name == "MyParam" && p.type == AnimatorControllerParameterType.Float));
             Assert.IsTrue(result.Controller.parameters.Single(p => p.name == CompanionAnimatorParameters.GroundAction).type == AnimatorControllerParameterType.Int);
-            Assert.IsTrue(result.Warnings.Any(w => w.Contains("reserved")));
+            //予約名を違う型で作ったら警告する。同じ型で条件に使うのはよい
+            Assert.IsTrue(result.Warnings.Any(w => w.Contains("reserved") && w.Contains(CompanionAnimatorParameters.GroundAction)));
+            Assert.IsFalse(result.Warnings.Any(w => w.Contains(CompanionAnimatorParameters.IsSpeaking)));
             Assert.IsTrue(result.Warnings.Any(w => w.Contains("Any State")));
         }
 

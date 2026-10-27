@@ -338,17 +338,18 @@ namespace Antem0613.MatieCoreSDK.Editor
             }
 
             /// <summary>
-            /// パラメーターを足す。同じ名前で同じ型のものがあれば足さない。予約名や、型の違う同じ名前は足さずに警告する
+            /// パラメーターを足す。同じ名前で同じ型のものがあれば足さない（作者が予約名のパラメーターを条件に使うのはよい）。
+            /// 型の違う同じ名前は足さずに警告する
             /// </summary>
             public bool AddParameter(string name, AnimatorControllerParameterType type)
             {
                 foreach (var existing in Controller.parameters)
                 {
                     if (existing.name != name) continue;
-                    if (existing.type == type && !CompanionAnimatorParameters.IsReserved(name)) return true;
+                    if (existing.type == type) return true;
 
                     Warn(CompanionAnimatorParameters.IsReserved(name)
-                        ? $"The parameter '{name}' is reserved by the app and was not added."
+                        ? $"The parameter '{name}' is reserved by the app as {existing.type} and was not added as {type}."
                         : $"The parameter '{name}' already exists as {existing.type} and was not added as {type}.");
                     return false;
                 }
