@@ -1,7 +1,7 @@
 {
   "name": "com.antem0613.matie-coresdk",
   "displayName": "Matie-CoreSDK",
-  "version": "0.3.1",
+  "version": "0.3.2",
   "unity": "6000.5",
   "unityRelease": "9f1",
   "description": "Matie 系 SDK と DesktopAgent で共有するコアライブラリ。キャラクターデータ（CompanionCharacterData）、起動ワード（WakeWord / WakeWordVocabulary）、キャラクターのパッケージ（.cmpn）のマニフェストと検証（CharacterPackage*）を提供する。",
