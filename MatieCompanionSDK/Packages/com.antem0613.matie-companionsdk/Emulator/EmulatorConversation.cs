@@ -60,15 +60,15 @@ namespace Antem0613.MatieCompanionSDK.Emulator
             bar.style.bottom = EmulatorDesktop.TaskbarHeight + 12;
             bar.style.flexDirection = FlexDirection.Row;
             bar.style.alignItems = Align.Center;
-            bar.style.backgroundColor = new Color(0.12f, 0.12f, 0.15f, 0.9f);
-            bar.style.paddingLeft = 8;
+            //アプリの入力欄と同じく、半透明の黒の帯に白い文字
+            bar.style.backgroundColor = new Color(0f, 0f, 0f, 0.6f);
+            bar.style.paddingLeft = 10;
             bar.style.paddingRight = 6;
             bar.style.paddingTop = 6;
             bar.style.paddingBottom = 6;
-            EmulatorStyles.Border(bar, new Color(0.4f, 0.42f, 0.5f), 1f);
 
             var label = new Label("話しかける") { pickingMode = PickingMode.Ignore };
-            label.style.color = new Color(0.8f, 0.83f, 0.9f);
+            label.style.color = new Color(1f, 1f, 1f, 0.7f);
             label.style.marginRight = 6;
             bar.Add(label);
 
@@ -79,17 +79,17 @@ namespace Antem0613.MatieCompanionSDK.Emulator
             var box = input.Q(className: TextField.inputUssClassName);
             if (box != null)
             {
-                box.style.backgroundColor = Color.white;
-                box.style.color = Color.black;
-                box.style.paddingLeft = 6;
-                box.style.paddingRight = 6;
+                box.style.backgroundColor = Color.clear;
+                box.style.color = Color.white;
+                box.style.paddingLeft = 4;
+                box.style.paddingRight = 4;
                 box.style.paddingTop = 3;
                 box.style.paddingBottom = 3;
                 box.style.minHeight = 22;
-                EmulatorStyles.Border(box, new Color(0.55f, 0.58f, 0.65f), 1f);
+                EmulatorStyles.Border(box, Color.clear, 0f);
             }
-            input.textSelection.cursorColor = Color.black;
-            input.textSelection.selectionColor = new Color(0.55f, 0.7f, 1f);
+            input.textSelection.cursorColor = Color.white;
+            input.textSelection.selectionColor = new Color(1f, 1f, 1f, 0.35f);
             input.RegisterCallback<KeyDownEvent>(e =>
             {
                 if (e.keyCode != KeyCode.Return && e.keyCode != KeyCode.KeypadEnter) return;
@@ -98,7 +98,7 @@ namespace Antem0613.MatieCompanionSDK.Emulator
             }, TrickleDown.TrickleDown);
             bar.Add(input);
 
-            bar.Add(EmulatorStyles.Button("送る", Submit, new Color(0.26f, 0.42f, 0.7f), Color.white));
+            bar.Add(EmulatorStyles.Button("送る", Submit, new Color(1f, 1f, 1f, 0.15f), Color.white));
             desktop.Root.Add(bar);
             return input;
         }
