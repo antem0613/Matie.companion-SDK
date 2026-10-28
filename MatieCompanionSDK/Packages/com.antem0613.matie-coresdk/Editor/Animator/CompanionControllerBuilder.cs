@@ -32,6 +32,9 @@ namespace Antem0613.MatieCoreSDK.Editor
 
             /// <summary>状態ごとの中身。入っていない状態は既定の中身（<see cref="CompanionStateContent.Default"/>）</summary>
             public Dictionary<CompanionAnimatorState, CompanionStateContent> Contents = new Dictionary<CompanionAnimatorState, CompanionStateContent>();
+
+            /// <summary>レイヤーの枠ごとの中身。入っていない枠のレイヤーは作らない</summary>
+            public Dictionary<CompanionLayerSlot, CompanionLayerContent> Layers = new Dictionary<CompanionLayerSlot, CompanionLayerContent>();
         }
 
         public sealed class Result
@@ -107,9 +110,39 @@ namespace Antem0613.MatieCoreSDK.Editor
                 root.defaultState = machines[CompanionAnimatorState.Idle].defaultState;
             }
 
+            //レイヤーは、ベース → ジェスチャー → 表情の順に重ねる
+            foreach (var slot in CompanionLayerContent.Order)
+            {
+                if (settings.Layers.TryGetValue(slot, out var layer) && layer != null)
+                {
+                    layer.Build(controller, slot, message => result.Warnings.Add($"[{slot}] {message}"));
+                }
+            }
+
             EditorUtility.SetDirty(controller);
             AssetDatabase.SaveAssets();
             return result;
+        }
+
+        /// <summary>
+        /// パラメーターを足す。同じ名前で同じ型のものがあれば足さない（作者が予約名のパラメーターを条件に使うのはよい）。
+        /// 型の違う同じ名前は足さずに警告する
+        /// </summary>
+        internal static bool AddParameter(AnimatorController controller, string name, AnimatorControllerParameterType type, Action<string> warn)
+        {
+            foreach (var existing in controller.parameters)
+            {
+                if (existing.name != name) continue;
+                if (existing.type == type) return true;
+
+                warn(CompanionAnimatorParameters.IsReserved(name)
+                    ? $"The parameter '{name}' is reserved by the app as {existing.type} and was not added as {type}."
+                    : $"The parameter '{name}' already exists as {existing.type} and was not added as {type}.");
+                return false;
+            }
+
+            controller.AddParameter(name, type);
+            return true;
         }
 
         static void AddReservedParameters(AnimatorController controller)
@@ -343,19 +376,7 @@ namespace Antem0613.MatieCoreSDK.Editor
             /// </summary>
             public bool AddParameter(string name, AnimatorControllerParameterType type)
             {
-                foreach (var existing in Controller.parameters)
-                {
-                    if (existing.name != name) continue;
-                    if (existing.type == type) return true;
-
-                    Warn(CompanionAnimatorParameters.IsReserved(name)
-                        ? $"The parameter '{name}' is reserved by the app as {existing.type} and was not added as {type}."
-                        : $"The parameter '{name}' already exists as {existing.type} and was not added as {type}.");
-                    return false;
-                }
-
-                Controller.AddParameter(name, type);
-                return true;
+                return CompanionControllerBuilder.AddParameter(Controller, name, type, Warn);
             }
 
             /// <summary>

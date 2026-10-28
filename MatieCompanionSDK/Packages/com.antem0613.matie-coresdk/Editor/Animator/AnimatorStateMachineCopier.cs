@@ -9,7 +9,8 @@ namespace Antem0613.MatieCoreSDK.Editor
     /// <summary>
     /// ステートマシンの中身を、別のコントローラーのステートマシンの中に複製する（Unity にはコントローラーをまたいで複製する API がないため）。
     /// 状態・遷移・StateMachineBehaviour・入れ子のサブステートマシン・ブレンドツリーを複製する。
-    /// 元のステートマシンの Any State の遷移は、複製先では全体に効いてしまうため複製しない（警告する）
+    /// 元のステートマシンの Any State の遷移は、複製先では全体に効いてしまうため、既定では複製しない（警告する）。
+    /// 複製先がレイヤーのルートなら、Any State もそのレイヤーの中だけに効くので複製してよい（copyAnyState）
     /// </summary>
     public static class AnimatorStateMachineCopier
     {
@@ -46,7 +47,8 @@ namespace Antem0613.MatieCoreSDK.Editor
         /// <summary>
         /// source の中身を destination（空のステートマシン）に複製する。destination の既定の状態も設定する
         /// </summary>
-        public static Copy CopyInto(AnimatorStateMachine source, AnimatorStateMachine destination, AnimatorController controller, Action<string> warn = null)
+        public static Copy CopyInto(AnimatorStateMachine source, AnimatorStateMachine destination, AnimatorController controller, Action<string> warn = null,
+            bool copyAnyState = false)
         {
             warn ??= _ => { };
             var copy = new Copy();
@@ -56,7 +58,27 @@ namespace Antem0613.MatieCoreSDK.Editor
 
             CopyStructure(source, destination, controller, copy, states, machines, blendTrees);
 
-            if (source.anyStateTransitions.Length > 0)
+            if (copyAnyState)
+            {
+                foreach (var transition in source.anyStateTransitions)
+                {
+                    AnimatorStateTransition created = null;
+                    if (transition.destinationState != null && states.TryGetValue(transition.destinationState, out var toState))
+                    {
+                        created = destination.AddAnyStateTransition(toState);
+                    } else if (transition.destinationStateMachine != null && machines.TryGetValue(transition.destinationStateMachine, out var toMachine))
+                    {
+                        created = destination.AddAnyStateTransition(toMachine);
+                    }
+
+                    if (created == null)
+                    {
+                        warn($"An Any State transition in '{source.name}' points outside the copied content and was not copied.");
+                        continue;
+                    }
+                    CopyTransitionSettings(transition, created);
+                }
+            } else if (source.anyStateTransitions.Length > 0)
             {
                 warn($"{source.anyStateTransitions.Length} Any State transition(s) in '{source.name}' were not copied. Use transitions between states instead.");
             }

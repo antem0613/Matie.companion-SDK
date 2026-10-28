@@ -246,6 +246,70 @@ namespace Antem0613.MatieCoreSDK.Editor.Tests
             Assert.IsTrue(a.transitions.Single(t => t.destinationState != null && t.destinationState.name == "EndA").hasExitTime);
         }
 
+        AnimatorController CreateLayerSource(string name, AnimationClip clip)
+        {
+            var source = AnimatorController.CreateAnimatorControllerAtPath($"{Folder}/{name}.controller");
+            source.AddParameter("LayerParam", AnimatorControllerParameterType.Bool);
+            var root = source.layers[0].stateMachine;
+            var rest = root.AddState("Rest");
+            var act = root.AddState("Act");
+            act.motion = clip;
+            act.AddStateMachineBehaviour<CompanionEndState>();
+            root.defaultState = rest;
+            root.AddAnyStateTransition(act).AddCondition(AnimatorConditionMode.If, 0, CompanionAnimatorParameters.IsSpeaking);
+            return source;
+        }
+
+        [Test]
+        public void Layers_AreAddedInOrderAsOverride()
+        {
+            var mask = new AvatarMask { name = "Hands" };
+            AssetDatabase.CreateAsset(mask, Folder + "/Hands.mask");
+            var settings = new CompanionControllerBuilder.Settings();
+            //足す順と関係なく、ベース → ジェスチャー → 表情の順に重ねる
+            settings.Layers[CompanionLayerSlot.Expression] = CompanionLayerContent.FromController(CreateLayerSource("Face", null));
+            settings.Layers[CompanionLayerSlot.Gesture] = CompanionLayerContent.FromController(CreateLayerSource("Wave", Clip("WaveClip")), mask);
+            var controller = CompanionControllerBuilder.Build(OutputPath, settings).Controller;
+
+            var layers = controller.layers;
+            Assert.AreEqual(3, layers.Length);
+            Assert.AreEqual(CompanionLayerSlot.Gesture.ToString(), layers[1].name);
+            Assert.AreEqual(CompanionLayerSlot.Expression.ToString(), layers[2].name);
+            Assert.AreEqual(mask, layers[1].avatarMask);
+            Assert.IsNull(layers[2].avatarMask);
+            foreach (var layer in new[] { layers[1], layers[2] })
+            {
+                Assert.AreEqual(AnimatorLayerBlendingMode.Override, layer.blendingMode);
+                Assert.AreEqual(1f, layer.defaultWeight);
+                //レイヤーの中の Any State はそのレイヤーにだけ効くので残す
+                Assert.AreEqual(1, layer.stateMachine.anyStateTransitions.Length);
+                Assert.AreEqual("Rest", layer.stateMachine.defaultState.name);
+                Assert.IsFalse(AllStates(layer.stateMachine).Any(s => s.behaviours.OfType<CompanionEndState>().Any()));
+                Assert.IsFalse(layer.stateMachine.behaviours.OfType<CompanionStateSignal>().Any());
+            }
+            Assert.IsTrue(controller.parameters.Any(p => p.name == "LayerParam"));
+            //ステートマシンがアセットに保存されている（再読み込みで消えない）
+            Assert.IsTrue(AssetDatabase.Contains(layers[1].stateMachine));
+        }
+
+        [Test]
+        public void ExpressionLayer_WarnsClipsThatMoveMoreThanBlendShapes()
+        {
+            var boneClip = Clip("BoneClip");
+            boneClip.SetCurve("Head", typeof(Transform), "localPosition.y", AnimationCurve.Constant(0f, 1f, 0f));
+            var faceClip = Clip("FaceClip");
+            faceClip.SetCurve("Face", typeof(SkinnedMeshRenderer), "blendShape.Smile", AnimationCurve.Constant(0f, 1f, 100f));
+
+            var source = CreateLayerSource("Face", boneClip);
+            source.layers[0].stateMachine.AddState("Smile").motion = faceClip;
+            var settings = new CompanionControllerBuilder.Settings();
+            settings.Layers[CompanionLayerSlot.Expression] = CompanionLayerContent.FromController(source);
+            var warnings = CompanionControllerBuilder.Build(OutputPath, settings).Warnings;
+
+            Assert.IsTrue(warnings.Any(w => w.Contains("Expression") && w.Contains("BoneClip")));
+            Assert.IsFalse(warnings.Any(w => w.Contains("FaceClip")));
+        }
+
         [Test]
         public void FromController_WalkStatesAreTagged()
         {

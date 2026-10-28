@@ -6,6 +6,7 @@ using UnityEngine;
 /// 必須の状態ごとに中身（AnimatorController）を指定すると、エクスポート時に既定のコントローラーへ差し込んで
 /// マージしたコントローラーを作り、バンドルに入れる。指定しなかった状態は、Humanoid では既定の中身、Generic では動きのない状態になる。
 /// 抜ける遷移・合図・歩きのタグは SDK が足すので、作者は中身だけを作る。
+/// 状態の動きの上には、ジェスチャー・表情のレイヤーを重ねられる（それぞれ AnimatorController のベースレイヤーを使う）。
 /// このコンポーネント自体はバンドルに入れない（CompanionDescripter と同じ）
 /// </summary>
 [DisallowMultipleComponent]
@@ -24,6 +25,28 @@ public class CompanionAnimationSettings : MonoBehaviour
         public bool IsSet => controller != null;
     }
 
+    /// <summary>
+    /// 状態の動きの上に重ねるレイヤーの中身
+    /// </summary>
+    [System.Serializable]
+    public class LayerContent
+    {
+        [Tooltip("レイヤーにする AnimatorController。ベースレイヤーの中身を、上書き（Override）・重み 1 のレイヤーとして足す。空ならレイヤーを作らない")]
+        public RuntimeAnimatorController controller;
+
+        public bool IsSet => controller != null;
+    }
+
+    /// <summary>
+    /// ジェスチャーのレイヤーの中身
+    /// </summary>
+    [System.Serializable]
+    public class GestureLayerContent : LayerContent
+    {
+        [Tooltip("ジェスチャーが動かす部位（上半身・手など）。空なら全身を上書きする")]
+        public AvatarMask avatarMask;
+    }
+
     public StateContent idle = new StateContent();
     public StateContent walk = new StateContent();
     public StateContent sit = new StateContent();
@@ -31,6 +54,13 @@ public class CompanionAnimationSettings : MonoBehaviour
     public StateContent grabbed = new StateContent();
     public StateContent falling = new StateContent();
     public StateContent landing = new StateContent();
+
+    [Header("レイヤー（ベース → ジェスチャー → 表情の順に重ねる）")]
+    [Tooltip("手を振るなどの身振り。アバターマスクで動かす部位を絞る")]
+    public GestureLayerContent gesture = new GestureLayerContent();
+
+    [Tooltip("表情。ブレンドシェイプだけを動かす（骨を動かすクリップはエクスポート時に注意が出る）")]
+    public LayerContent expression = new LayerContent();
 
     /// <summary>
     /// 状態の種類の中身を返す

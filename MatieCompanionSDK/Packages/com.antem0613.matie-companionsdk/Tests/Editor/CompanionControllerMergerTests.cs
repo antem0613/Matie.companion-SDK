@@ -71,6 +71,24 @@ class CompanionControllerMergerTests
     }
 
     [Test]
+    public void Build_AddsGestureLayerWithMask()
+    {
+        var source = AnimatorController.CreateAnimatorControllerAtPath(Folder + "/Wave.controller");
+        source.layers[0].stateMachine.AddState("Rest");
+        var mask = new AvatarMask { name = "Hands" };
+        AssetDatabase.CreateAsset(mask, Folder + "/Hands.mask");
+        var settings = _character.GetComponent<CompanionAnimationSettings>();
+        settings.gesture.controller = source;
+        settings.gesture.avatarMask = mask;
+
+        var layers = CompanionControllerMerger.Build(settings, isHumanoid: true, OutputPath).Controller.layers;
+
+        Assert.AreEqual(2, layers.Length);
+        Assert.AreEqual("Gesture", layers[1].name);
+        Assert.AreEqual(mask, layers[1].avatarMask);
+    }
+
+    [Test]
     public void Build_Generic_DefaultContentsHaveNoMotion()
     {
         var result = CompanionControllerMerger.Build(null, isHumanoid: false, OutputPath);
