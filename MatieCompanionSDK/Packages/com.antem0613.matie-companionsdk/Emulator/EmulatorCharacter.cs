@@ -201,11 +201,12 @@ namespace Antem0613.MatieCompanionSDK.Emulator
 
         void SetupCameraAndWindow()
         {
-            //アプリのキャラクターのカメラ: 正投影、大きさ 4、キャラクターの 10 前から見る。足元がウィンドウの中心に来る
+            //アプリのキャラクターのカメラ（Character.unity）: 正投影、大きさ 4、ワールドの (0, 0, 10) に固定して -Z を見る。
+            //キャラクターはプレハブに保存された位置（シーンで置いた位置）に出るので、原点から離して置くとウィンドウの中心（足元）からずれる。アプリと同じにする
             _modelBasePosition = _model.position;
             var cameraObject = new GameObject("EmulatorCharacterCamera") { hideFlags = HideFlags.DontSave };
             cameraObject.transform.SetParent(transform, false);
-            cameraObject.transform.position = _modelBasePosition + new Vector3(0f, 0f, cameraDistance);
+            cameraObject.transform.position = new Vector3(0f, 0f, cameraDistance);
             cameraObject.transform.rotation = Quaternion.Euler(0f, 180f, 0f);
 
             _camera = cameraObject.AddComponent<Camera>();
@@ -218,9 +219,9 @@ namespace Antem0613.MatieCompanionSDK.Emulator
             _camera.allowHDR = false;
             _camera.allowMSAA = false;
 
-            //アプリと同じく、カメラの方を向かせる
+            //アプリと同じく、カメラの方を向かせる（アプリは向く先の高さを 0 にしている）
             var look = _camera.transform.position;
-            look.y = _model.position.y;
+            look.y = 0f;
             _model.LookAt(look, Vector3.up);
             _frontYaw = _model.rotation.eulerAngles.y;
 

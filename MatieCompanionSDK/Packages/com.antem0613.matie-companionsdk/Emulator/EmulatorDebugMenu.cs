@@ -31,6 +31,7 @@ namespace Antem0613.MatieCompanionSDK.Emulator
             _menu.style.minWidth = 220;
             EmulatorStyles.Border(_menu, new Color(0.4f, 0.42f, 0.5f), 1f);
             _menu.style.display = DisplayStyle.None;
+            _menu.RegisterCallback<GeometryChangedEvent>(_ => KeepInsideScreen());
             _layer.Add(_menu);
 
             //メニューの外を押したら閉じる
@@ -43,19 +44,37 @@ namespace Antem0613.MatieCompanionSDK.Emulator
         /// <summary>指定の位置（ピクセル）にメニューを開く。中身は開くたびに今の状態で作り直す</summary>
         public void Open(Vector2 position)
         {
+            _requested = position;
             Rebuild();
             _menu.style.display = DisplayStyle.Flex;
             _menu.BringToFront();
             _menu.style.left = position.x;
             _menu.style.top = position.y;
+        }
 
-            //画面からはみ出さないよう、大きさが決まってから寄せる
-            _menu.schedule.Execute(() =>
-            {
-                var size = _menu.layout.size;
-                _menu.style.left = Mathf.Clamp(position.x, 0f, Mathf.Max(0f, Screen.width - size.x));
-                _menu.style.top = Mathf.Clamp(position.y, 0f, Mathf.Max(0f, Screen.height - size.y));
-            });
+        //開くよう頼まれた位置（左上）。大きさが決まるたびに、ここから画面に収まる位置へ寄せる
+        Vector2 _requested;
+
+        /// <summary>
+        /// メニューが画面（パネル）からはみ出さないよう寄せる。大きさは中身を作ったあとのレイアウトで決まるので、
+        /// レイアウトが変わったとき（GeometryChangedEvent）に呼ぶ。右・下にはみ出すなら、押した位置の左・上に開く
+        /// </summary>
+        void KeepInsideScreen()
+        {
+            if (!IsOpen) return;
+
+            var size = _menu.layout.size;
+            var area = _layer.layout.size;
+            if (float.IsNaN(size.x) || float.IsNaN(area.x) || area.x <= 0f) return;
+
+            float left = _requested.x + size.x > area.x ? _requested.x - size.x : _requested.x;
+            float top = _requested.y + size.y > area.y ? _requested.y - size.y : _requested.y;
+            left = Mathf.Clamp(left, 0f, Mathf.Max(0f, area.x - size.x));
+            top = Mathf.Clamp(top, 0f, Mathf.Max(0f, area.y - size.y));
+
+            //同じ値なら書かない（書くとレイアウトが変わり、また呼ばれるため）
+            if (!Mathf.Approximately(_menu.resolvedStyle.left, left)) _menu.style.left = left;
+            if (!Mathf.Approximately(_menu.resolvedStyle.top, top)) _menu.style.top = top;
         }
 
         public void Close()
