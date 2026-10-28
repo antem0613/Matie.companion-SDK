@@ -59,6 +59,9 @@ namespace Antem0613.MatieCompanionSDK.Emulator
         //アプリが起動時に頼む大きさ（Constant.CharacterWindowWidth・Height）。実際はモニターの大きさで抑えられる
         [SerializeField] Vector2 baseWindowSize = new Vector2(1000f, 1200f);
         [SerializeField] float orthographicSize = 4f;
+        //キャラクターのウィンドウの枠を、アプリの大きさに対してこの比にする（2026-10-29、ユーザーの指定で 1/2）。
+        //カメラに写る範囲も同じ比にするので、キャラクターの大きさは変わらない
+        [SerializeField] float windowSizeRatio = 0.5f;
         [SerializeField] float cameraDistance = 10f;
         [SerializeField] float dragThreshold = 5f;
 
@@ -132,7 +135,7 @@ namespace Antem0613.MatieCompanionSDK.Emulator
         Vector2 StartupWindowSize => EmulatorRules.StartupWindowSize(baseWindowSize, _desktop.Resolution);
 
         /// <summary>キャラクターのウィンドウの大きさ（画面より大きくなることもある。アプリと同じ）</summary>
-        Vector2 WindowSize => EmulatorRules.CharacterWindowSize(StartupWindowSize, _scale);
+        Vector2 WindowSize => EmulatorRules.CharacterWindowSize(StartupWindowSize, _scale) * windowSizeRatio;
 
         public Rect WindowRect
         {
@@ -217,7 +220,7 @@ namespace Antem0613.MatieCompanionSDK.Emulator
 
             _camera = cameraObject.AddComponent<Camera>();
             _camera.orthographic = true;
-            _camera.orthographicSize = orthographicSize;
+            _camera.orthographicSize = orthographicSize * windowSizeRatio;
             _camera.nearClipPlane = 0.05f;
             _camera.farClipPlane = 100f;
             _camera.clearFlags = CameraClearFlags.SolidColor;
@@ -259,7 +262,7 @@ namespace Antem0613.MatieCompanionSDK.Emulator
         void ResizeWindow()
         {
             //アプリは、ウィンドウを大きくしても起動時の解像度のまま描いて、ウィンドウに引き伸ばす（ログの screen が変わらない）。同じにする
-            var size = StartupWindowSize;
+            var size = StartupWindowSize * windowSizeRatio;
             int width = Mathf.Max(16, Mathf.RoundToInt(size.x));
             int height = Mathf.Max(16, Mathf.RoundToInt(size.y));
 
