@@ -9,6 +9,7 @@ namespace Antem0613.MatieCoreSDK.Editor
     /// <summary>
     /// ステートマシンの中身を、別のコントローラーのステートマシンの中に複製する（Unity にはコントローラーをまたいで複製する API がないため）。
     /// 状態・遷移・StateMachineBehaviour・入れ子のサブステートマシン・ブレンドツリーを複製する。
+    /// StateMachineBehaviour は MatieCoreSDK のものだけを複製する（ほかはアプリにないため動かない。SDK-ANIM-002）。
     /// 元のステートマシンの Any State の遷移は、複製先では全体に効いてしまうため、既定では複製しない（警告する）。
     /// 複製先がレイヤーのルートなら、Any State もそのレイヤーの中だけに効くので複製してよい（copyAnyState）
     /// </summary>
@@ -47,16 +48,16 @@ namespace Antem0613.MatieCoreSDK.Editor
         /// <summary>
         /// source の中身を destination（空のステートマシン）に複製する。destination の既定の状態も設定する
         /// </summary>
-        public static Copy CopyInto(AnimatorStateMachine source, AnimatorStateMachine destination, AnimatorController controller, Action<string> warn = null,
+        public static Copy CopyInto(AnimatorStateMachine source, AnimatorStateMachine destination, AnimatorController controller, Action<CharacterPackageIssue> report = null,
             bool copyAnyState = false)
         {
-            warn ??= _ => { };
+            report ??= _ => { };
             var copy = new Copy();
             var states = new Dictionary<AnimatorState, AnimatorState>();
             var machines = new Dictionary<AnimatorStateMachine, AnimatorStateMachine> { [source] = destination };
             var blendTrees = new Dictionary<BlendTree, BlendTree>();
 
-            CopyStructure(source, destination, controller, copy, states, machines, blendTrees);
+            CopyStructure(source, destination, controller, copy, states, machines, blendTrees, report);
 
             if (copyAnyState)
             {
@@ -73,26 +74,27 @@ namespace Antem0613.MatieCoreSDK.Editor
 
                     if (created == null)
                     {
-                        warn($"An Any State transition in '{source.name}' points outside the copied content and was not copied.");
+                        report(Dropped($"An Any State transition in '{source.name}' points outside the copied content and was not copied."));
                         continue;
                     }
                     CopyTransitionSettings(transition, created);
                 }
             } else if (source.anyStateTransitions.Length > 0)
             {
-                warn($"{source.anyStateTransitions.Length} Any State transition(s) in '{source.name}' were not copied. Use transitions between states instead.");
+                report(new CharacterPackageIssue(CharacterPackageErrorCodes.WarnAnyStateRemoved,
+                    $"{source.anyStateTransitions.Length} Any State transition(s) in '{source.name}' were not copied. Use transitions between states instead.", isError: false));
             }
 
             foreach (var pair in machines)
             {
-                CopyMachineTransitions(pair.Key, pair.Value, states, machines, warn);
+                CopyMachineTransitions(pair.Key, pair.Value, states, machines, report);
             }
 
             foreach (var pair in states)
             {
                 foreach (var transition in pair.Key.transitions)
                 {
-                    var created = CreateStateTransition(pair.Value, transition, states, machines, warn);
+                    var created = CreateStateTransition(pair.Value, transition, states, machines, report);
                     if (created != null) CopyTransitionSettings(transition, created);
                 }
             }
@@ -102,13 +104,13 @@ namespace Antem0613.MatieCoreSDK.Editor
 
         static void CopyStructure(AnimatorStateMachine source, AnimatorStateMachine destination, AnimatorController controller, Copy copy,
             Dictionary<AnimatorState, AnimatorState> states, Dictionary<AnimatorStateMachine, AnimatorStateMachine> machines,
-            Dictionary<BlendTree, BlendTree> blendTrees)
+            Dictionary<BlendTree, BlendTree> blendTrees, Action<CharacterPackageIssue> report)
         {
             destination.entryPosition = source.entryPosition;
             destination.exitPosition = source.exitPosition;
             destination.anyStatePosition = source.anyStatePosition;
             destination.parentStateMachinePosition = source.parentStateMachinePosition;
-            CopyBehaviours(source.behaviours, type => destination.AddStateMachineBehaviour(type));
+            CopyBehaviours(source.behaviours, type => destination.AddStateMachineBehaviour(type), source.name, report);
 
             foreach (var child in source.states)
             {
@@ -129,7 +131,7 @@ namespace Antem0613.MatieCoreSDK.Editor
                 dst.iKOnFeet = src.iKOnFeet;
                 dst.writeDefaultValues = src.writeDefaultValues;
                 dst.tag = src.tag;
-                CopyBehaviours(src.behaviours, type => dst.AddStateMachineBehaviour(type));
+                CopyBehaviours(src.behaviours, type => dst.AddStateMachineBehaviour(type), src.name, report);
                 states[src] = dst;
                 copy.States.Add(dst);
             }
@@ -139,7 +141,7 @@ namespace Antem0613.MatieCoreSDK.Editor
                 var nested = destination.AddStateMachine(child.stateMachine.name, child.position);
                 machines[child.stateMachine] = nested;
                 copy.AddNested(nested, destination);
-                CopyStructure(child.stateMachine, nested, controller, copy, states, machines, blendTrees);
+                CopyStructure(child.stateMachine, nested, controller, copy, states, machines, blendTrees, report);
             }
 
             if (source.defaultState != null && states.TryGetValue(source.defaultState, out var defaultState))
@@ -148,12 +150,21 @@ namespace Antem0613.MatieCoreSDK.Editor
             }
         }
 
-        static void CopyBehaviours(StateMachineBehaviour[] behaviours, Func<Type, StateMachineBehaviour> add)
+        static void CopyBehaviours(StateMachineBehaviour[] behaviours, Func<Type, StateMachineBehaviour> add, string ownerName,
+            Action<CharacterPackageIssue> report)
         {
             foreach (var behaviour in behaviours)
             {
                 if (behaviour == null) continue;
-                var created = add(behaviour.GetType());
+                var type = behaviour.GetType();
+                if (type.Assembly != typeof(CompanionStateSignal).Assembly)
+                {
+                    report(new CharacterPackageIssue(CharacterPackageErrorCodes.AnimUnsupportedBehaviour,
+                        $"'{ownerName}' has '{type.Name}', which is not provided by MatieCoreSDK and does not run in the app."));
+                    continue;
+                }
+
+                var created = add(type);
                 EditorUtility.CopySerialized(behaviour, created);
             }
         }
@@ -182,7 +193,7 @@ namespace Antem0613.MatieCoreSDK.Editor
         }
 
         static void CopyMachineTransitions(AnimatorStateMachine source, AnimatorStateMachine destination,
-            Dictionary<AnimatorState, AnimatorState> states, Dictionary<AnimatorStateMachine, AnimatorStateMachine> machines, Action<string> warn)
+            Dictionary<AnimatorState, AnimatorState> states, Dictionary<AnimatorStateMachine, AnimatorStateMachine> machines, Action<CharacterPackageIssue> report)
         {
             foreach (var entry in source.entryTransitions)
             {
@@ -197,7 +208,7 @@ namespace Antem0613.MatieCoreSDK.Editor
 
                 if (created == null)
                 {
-                    warn($"An entry transition in '{source.name}' points outside the copied content and was not copied.");
+                    report(Dropped($"An entry transition in '{source.name}' points outside the copied content and was not copied."));
                     continue;
                 }
                 CopyConditions(entry, created);
@@ -222,7 +233,7 @@ namespace Antem0613.MatieCoreSDK.Editor
 
                     if (created == null)
                     {
-                        warn($"A transition from '{child.stateMachine.name}' points outside the copied content and was not copied.");
+                        report(Dropped($"A transition from '{child.stateMachine.name}' points outside the copied content and was not copied."));
                         continue;
                     }
                     CopyConditions(transition, created);
@@ -231,15 +242,18 @@ namespace Antem0613.MatieCoreSDK.Editor
         }
 
         static AnimatorStateTransition CreateStateTransition(AnimatorState from, AnimatorStateTransition transition,
-            Dictionary<AnimatorState, AnimatorState> states, Dictionary<AnimatorStateMachine, AnimatorStateMachine> machines, Action<string> warn)
+            Dictionary<AnimatorState, AnimatorState> states, Dictionary<AnimatorStateMachine, AnimatorStateMachine> machines, Action<CharacterPackageIssue> report)
         {
             if (transition.isExit) return from.AddExitTransition();
             if (transition.destinationState != null && states.TryGetValue(transition.destinationState, out var toState)) return from.AddTransition(toState);
             if (transition.destinationStateMachine != null && machines.TryGetValue(transition.destinationStateMachine, out var toMachine)) return from.AddTransition(toMachine);
 
-            warn($"A transition from '{from.name}' points outside the copied content and was not copied.");
+            report(Dropped($"A transition from '{from.name}' points outside the copied content and was not copied."));
             return null;
         }
+
+        static CharacterPackageIssue Dropped(string detail) =>
+            new CharacterPackageIssue(CharacterPackageErrorCodes.WarnTransitionDropped, detail, isError: false);
 
         static void CopyTransitionSettings(AnimatorStateTransition source, AnimatorStateTransition destination)
         {

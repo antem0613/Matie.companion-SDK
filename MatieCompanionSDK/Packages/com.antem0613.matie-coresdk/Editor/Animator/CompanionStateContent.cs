@@ -252,7 +252,8 @@ namespace Antem0613.MatieCoreSDK.Editor
             {
                 if (_source == null || _source.layers.Length == 0)
                 {
-                    context.Warn("The controller is not set or has no layer. The state has no motion.");
+                    context.Report(new CharacterPackageIssue(CharacterPackageErrorCodes.WarnEmptyController,
+                        "The controller is not set or has no layer. The state has no motion.", isError: false));
                     var empty = machine.AddState(context.Slot.ToString(), new Vector3(300f, 0f));
                     machine.defaultState = empty;
                     context.AddLeaveTransitions(empty, null);
@@ -265,7 +266,7 @@ namespace Antem0613.MatieCoreSDK.Editor
                     context.AddParameter(parameter.name, parameter.type);
                 }
 
-                var copy = AnimatorStateMachineCopier.CopyInto(_source.layers[0].stateMachine, machine, context.Controller, context.Warn);
+                var copy = AnimatorStateMachineCopier.CopyInto(_source.layers[0].stateMachine, machine, context.Controller, context.Report);
                 bool hasEndState = copy.States.Exists(IsEndState);
 
                 foreach (var state in copy.States)

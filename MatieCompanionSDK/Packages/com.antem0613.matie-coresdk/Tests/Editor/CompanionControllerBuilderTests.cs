@@ -55,6 +55,11 @@ namespace Antem0613.MatieCoreSDK.Editor.Tests
             }
         }
 
+        static bool HasIssue(CompanionControllerBuilder.Result result, string code, bool isError, string detailPart = null)
+        {
+            return result.Issues.Any(i => i.code == code && i.isError == isError && (detailPart == null || i.detail.Contains(detailPart)));
+        }
+
         static bool HasCondition(AnimatorTransitionBase transition, string parameter, AnimatorConditionMode mode)
         {
             return transition.conditions.Any(c => c.parameter == parameter && c.mode == mode);
@@ -206,9 +211,10 @@ namespace Antem0613.MatieCoreSDK.Editor.Tests
             Assert.IsTrue(result.Controller.parameters.Any(p => p.name == "MyParam" && p.type == AnimatorControllerParameterType.Float));
             Assert.IsTrue(result.Controller.parameters.Single(p => p.name == CompanionAnimatorParameters.GroundAction).type == AnimatorControllerParameterType.Int);
             //予約名を違う型で作ったら警告する。同じ型で条件に使うのはよい
-            Assert.IsTrue(result.Warnings.Any(w => w.Contains("reserved") && w.Contains(CompanionAnimatorParameters.GroundAction)));
-            Assert.IsFalse(result.Warnings.Any(w => w.Contains(CompanionAnimatorParameters.IsSpeaking)));
-            Assert.IsTrue(result.Warnings.Any(w => w.Contains("Any State")));
+            Assert.IsTrue(HasIssue(result, CharacterPackageErrorCodes.AnimReservedParameterType, true, CompanionAnimatorParameters.GroundAction));
+            Assert.IsFalse(result.Issues.Any(i => i.detail.Contains(CompanionAnimatorParameters.IsSpeaking)));
+            Assert.IsTrue(HasIssue(result, CharacterPackageErrorCodes.WarnAnyStateRemoved, false));
+            Assert.IsTrue(result.HasErrors);
         }
 
         [Test]
@@ -310,10 +316,28 @@ namespace Antem0613.MatieCoreSDK.Editor.Tests
             source.layers[0].stateMachine.AddState("Smile").motion = faceClip;
             var settings = new CompanionControllerBuilder.Settings();
             settings.Layers[CompanionLayerSlot.Expression] = CompanionLayerContent.FromController(source);
-            var warnings = CompanionControllerBuilder.Build(OutputPath, settings).Warnings;
+            var result = CompanionControllerBuilder.Build(OutputPath, settings);
 
-            Assert.IsTrue(warnings.Any(w => w.Contains("Expression") && w.Contains("BoneClip")));
-            Assert.IsFalse(warnings.Any(w => w.Contains("FaceClip")));
+            Assert.IsTrue(HasIssue(result, CharacterPackageErrorCodes.WarnExpressionMovesBones, false, "BoneClip"));
+            Assert.IsTrue(result.Issues.Single(i => i.code == CharacterPackageErrorCodes.WarnExpressionMovesBones).detail.StartsWith("[Expression]"));
+            Assert.IsFalse(result.Issues.Any(i => i.detail.Contains("FaceClip")));
+            Assert.IsFalse(result.HasErrors);
+        }
+
+        [Test]
+        public void FromController_BehaviourOutsideTheSdk_IsAnErrorAndNotCopied()
+        {
+            var source = CreateSourceController(withEndStates: false);
+            source.layers[0].stateMachine.states.Single(s => s.state.name == "B").state.AddStateMachineBehaviour<ForeignStateMachineBehaviour>();
+            var settings = new CompanionControllerBuilder.Settings();
+            settings.Contents[CompanionAnimatorState.Idle] = CompanionStateContent.FromController(source);
+            var result = CompanionControllerBuilder.Build(OutputPath, settings);
+
+            Assert.IsTrue(HasIssue(result, CharacterPackageErrorCodes.AnimUnsupportedBehaviour, true, nameof(ForeignStateMachineBehaviour)));
+            var idle = Machine(result.Controller, CompanionAnimatorState.Idle);
+            Assert.IsFalse(AllStates(idle).Any(s => s.behaviours.OfType<ForeignStateMachineBehaviour>().Any()));
+            //MatieCoreSDK のものは複製する
+            Assert.IsTrue(AllStates(idle).Any(s => s.behaviours.OfType<SetCharacterYOffset>().Any()));
         }
 
         [Test]

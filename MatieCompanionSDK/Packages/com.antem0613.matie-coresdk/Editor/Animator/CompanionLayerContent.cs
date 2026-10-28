@@ -42,17 +42,18 @@ namespace Antem0613.MatieCoreSDK.Editor
             return new CompanionLayerContent(source);
         }
 
-        internal void Build(AnimatorController controller, CompanionLayerSlot slot, Action<string> warn)
+        internal void Build(AnimatorController controller, CompanionLayerSlot slot, Action<CharacterPackageIssue> report)
         {
             if (_source == null || _source.layers.Length == 0)
             {
-                warn("The controller is not set or has no layer. The layer was not added.");
+                report(new CharacterPackageIssue(CharacterPackageErrorCodes.WarnEmptyController,
+                    "The controller is not set or has no layer. The layer was not added.", isError: false));
                 return;
             }
 
             foreach (var parameter in _source.parameters)
             {
-                CompanionControllerBuilder.AddParameter(controller, parameter.name, parameter.type, warn);
+                CompanionControllerBuilder.AddParameter(controller, parameter.name, parameter.type, report);
             }
 
             //AddLayer(string) はステートマシンをアセットに保存しないため、自分で作って足す
@@ -67,7 +68,7 @@ namespace Antem0613.MatieCoreSDK.Editor
                 avatarMask = _source.layers[0].avatarMask,
             });
 
-            var copy = AnimatorStateMachineCopier.CopyInto(_source.layers[0].stateMachine, machine, controller, warn, copyAnyState: true);
+            var copy = AnimatorStateMachineCopier.CopyInto(_source.layers[0].stateMachine, machine, controller, report, copyAnyState: true);
             foreach (var state in copy.States)
             {
                 CompanionStateContent.RemoveEndStateMarkers(state);
@@ -75,14 +76,14 @@ namespace Antem0613.MatieCoreSDK.Editor
 
             if (slot == CompanionLayerSlot.Expression)
             {
-                WarnNonBlendShapeClips(copy, warn);
+                WarnNonBlendShapeClips(copy, report);
             }
         }
 
         /// <summary>
         /// 表情のレイヤーで、ブレンドシェイプ以外（骨など）を動かすクリップを警告する（行動の動きを上書きしてしまうため）
         /// </summary>
-        static void WarnNonBlendShapeClips(AnimatorStateMachineCopier.Copy copy, Action<string> warn)
+        static void WarnNonBlendShapeClips(AnimatorStateMachineCopier.Copy copy, Action<CharacterPackageIssue> report)
         {
             var clips = new HashSet<AnimationClip>();
             foreach (var state in copy.States)
@@ -94,7 +95,8 @@ namespace Antem0613.MatieCoreSDK.Editor
             {
                 if (clip.humanMotion || !OnlyBlendShapes(clip))
                 {
-                    warn($"The clip '{clip.name}' moves more than blend shapes. The expression layer should move only blend shapes.");
+                    report(new CharacterPackageIssue(CharacterPackageErrorCodes.WarnExpressionMovesBones,
+                        $"The clip '{clip.name}' moves more than blend shapes. The expression layer should move only blend shapes.", isError: false));
                 }
             }
         }

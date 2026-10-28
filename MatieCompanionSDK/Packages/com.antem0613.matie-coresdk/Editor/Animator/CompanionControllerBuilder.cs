@@ -42,8 +42,19 @@ namespace Antem0613.MatieCoreSDK.Editor
             public AnimatorController Controller;
             /// <summary>見つからなかったクリップの名前（既定の中身）</summary>
             public readonly List<string> MissingClips = new List<string>();
-            /// <summary>作者の中身を差し込むときの注意（無視した Any State の遷移、予約名と同じパラメーターなど）</summary>
-            public readonly List<string> Warnings = new List<string>();
+            /// <summary>作者の中身を差し込むときの問題（spec/sdk.md §3 の SDK-ANIM-*・SDK-WARN-*）。エラーがあればエクスポートしない</summary>
+            public readonly List<CharacterPackageIssue> Issues = new List<CharacterPackageIssue>();
+
+            /// <summary>問題を文字列にしたもの（ログ向け）</summary>
+            public IEnumerable<string> Warnings
+            {
+                get
+                {
+                    foreach (var issue in Issues) yield return issue.ToString();
+                }
+            }
+
+            public bool HasErrors => Issues.Exists(i => i.isError);
         }
 
         /// <summary>
@@ -115,7 +126,7 @@ namespace Antem0613.MatieCoreSDK.Editor
             {
                 if (settings.Layers.TryGetValue(slot, out var layer) && layer != null)
                 {
-                    layer.Build(controller, slot, message => result.Warnings.Add($"[{slot}] {message}"));
+                    layer.Build(controller, slot, issue => result.Issues.Add(WithSlot(issue, slot.ToString())));
                 }
             }
 
@@ -128,22 +139,27 @@ namespace Antem0613.MatieCoreSDK.Editor
         /// パラメーターを足す。同じ名前で同じ型のものがあれば足さない（作者が予約名のパラメーターを条件に使うのはよい）。
         /// 型の違う同じ名前は足さずに警告する
         /// </summary>
-        internal static bool AddParameter(AnimatorController controller, string name, AnimatorControllerParameterType type, Action<string> warn)
+        internal static bool AddParameter(AnimatorController controller, string name, AnimatorControllerParameterType type, Action<CharacterPackageIssue> report)
         {
             foreach (var existing in controller.parameters)
             {
                 if (existing.name != name) continue;
                 if (existing.type == type) return true;
 
-                warn(CompanionAnimatorParameters.IsReserved(name)
-                    ? $"The parameter '{name}' is reserved by the app as {existing.type} and was not added as {type}."
-                    : $"The parameter '{name}' already exists as {existing.type} and was not added as {type}.");
+                report(CompanionAnimatorParameters.IsReserved(name)
+                    ? new CharacterPackageIssue(CharacterPackageErrorCodes.AnimReservedParameterType,
+                        $"The parameter '{name}' is reserved by the app as {existing.type} and was not added as {type}.")
+                    : new CharacterPackageIssue(CharacterPackageErrorCodes.WarnParameterTypeConflict,
+                        $"The parameter '{name}' already exists as {existing.type} and was not added as {type}.", isError: false));
                 return false;
             }
 
             controller.AddParameter(name, type);
             return true;
         }
+
+        static CharacterPackageIssue WithSlot(CharacterPackageIssue issue, string slot) =>
+            new CharacterPackageIssue(issue.code, $"[{slot}] {issue.detail}", issue.isError);
 
         static void AddReservedParameters(AnimatorController controller)
         {
@@ -214,7 +230,8 @@ namespace Antem0613.MatieCoreSDK.Editor
             {
                 if (!string.IsNullOrEmpty(child.state.tag) && child.state.tag != tag)
                 {
-                    result.Warnings.Add($"The tag '{child.state.tag}' of the walk state '{child.state.name}' was replaced with '{tag}'.");
+                    result.Issues.Add(new CharacterPackageIssue(CharacterPackageErrorCodes.WarnWalkTagReplaced,
+                        $"The tag '{child.state.tag}' of the walk state '{child.state.name}' was replaced with '{tag}'.", isError: false));
                 }
                 child.state.tag = tag;
             }
@@ -252,7 +269,8 @@ namespace Antem0613.MatieCoreSDK.Editor
                 _preSelectors = preSelectors;
             }
 
-            public void Warn(string message) => _result.Warnings.Add($"[{Slot}] {message}");
+            /// <summary>問題を記録する（状態の種類の名前を補足の先頭に付ける）</summary>
+            public void Report(CharacterPackageIssue issue) => _result.Issues.Add(WithSlot(issue, Slot.ToString()));
 
             /// <summary>
             /// 行動が変わった（この状態の種類から次へ移る）ときの条件。どれか 1 つで抜ける。着地にはない（動きが終わったら抜ける）
@@ -376,7 +394,7 @@ namespace Antem0613.MatieCoreSDK.Editor
             /// </summary>
             public bool AddParameter(string name, AnimatorControllerParameterType type)
             {
-                return CompanionControllerBuilder.AddParameter(Controller, name, type, Warn);
+                return CompanionControllerBuilder.AddParameter(Controller, name, type, Report);
             }
 
             /// <summary>

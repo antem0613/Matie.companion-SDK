@@ -1078,7 +1078,7 @@ public class CompanionSDK_Exporter : EditorWindow
 
         string companionDataAssetPath = null;
         string mergedControllerPath = null;
-        var mergeWarnings = new List<string>();
+        var mergeIssues = new List<CharacterPackageIssue>();
 
         try
         {
@@ -1089,9 +1089,17 @@ public class CompanionSDK_Exporter : EditorWindow
                 return;
             }
 
-            if (!MergeAnimatorControllerIntoPrefab(assetPath, out mergedControllerPath, mergeWarnings))
+            if (!MergeAnimatorControllerIntoPrefab(assetPath, out mergedControllerPath, mergeIssues))
             {
                 EditorUtility.DisplayDialog("エクスポート失敗", "アニメーターのコントローラーのマージに失敗しました。Console を確認してください。", "OK");
+                return;
+            }
+
+            var mergeErrors = mergeIssues.FindAll(i => i.isError);
+            if (mergeErrors.Count > 0)
+            {
+                EditorUtility.DisplayDialog("エクスポート不可",
+                    "アニメーションの設定に問題があるため出力できません:\n" + string.Join("\n", mergeErrors.ConvertAll(DescribeAnimationIssue)), "OK");
                 return;
             }
 
@@ -1212,7 +1220,7 @@ public class CompanionSDK_Exporter : EditorWindow
                     $"キャラクター ID: {characterUuid}\n\n" +
                     "DesktopAgent の設定画面のキャラクターのページにある「キャラクターを追加」から読み込んでください。";
 
-                bundleWarnings.AddRange(mergeWarnings);
+                bundleWarnings.AddRange(mergeIssues.ConvertAll(DescribeAnimationIssue));
                 if (bundleWarnings.Count > 0)
                 {
                     resultMessage += "\n\n⚠ 次の点を確認してください:\n" + string.Join("\n", bundleWarnings);
@@ -1609,7 +1617,7 @@ public class CompanionSDK_Exporter : EditorWindow
     /// </summary>
     /// <param name="assetPath">プレハブアセットのパス。</param>
     /// <param name="companionDataAssetPath">書き出した JSON アセットのパス（成功時）。</param>
-    private static bool MergeAnimatorControllerIntoPrefab(string assetPath, out string mergedControllerPath, List<string> warnings)
+    private static bool MergeAnimatorControllerIntoPrefab(string assetPath, out string mergedControllerPath, List<CharacterPackageIssue> issues)
     {
         // アニメーションの設定（CompanionAnimationSettings）を既定のコントローラーにマージし、プレハブの Animator に設定する（spec/sdk.md §2.5）。
         // Animator にもとから設定されているコントローラーは使わない。設定のコンポーネントはバンドルに入れないので取り除く
@@ -1631,13 +1639,10 @@ public class CompanionSDK_Exporter : EditorWindow
 
             if (animator.runtimeAnimatorController != null)
             {
-                warnings.Add($"Animator に設定されていたコントローラー（{animator.runtimeAnimatorController.name}）は使わず、アニメーションの設定からマージしたものに置き換えました。");
+                issues.Add(new CharacterPackageIssue(CharacterPackageErrorCodes.WarnAnimatorControllerReplaced,
+                    animator.runtimeAnimatorController.name, isError: false));
             }
-            if (result.MissingClips.Count > 0 && isHumanoid)
-            {
-                warnings.Add("既定の動きのクリップが見つからなかった状態は、動きのない状態になります: " + string.Join(", ", result.MissingClips));
-            }
-            warnings.AddRange(result.Warnings);
+            issues.AddRange(result.Issues);
 
             animator.runtimeAnimatorController = result.Controller;
             animator.applyRootMotion = false;
@@ -1653,11 +1658,34 @@ public class CompanionSDK_Exporter : EditorWindow
             PrefabUtility.UnloadPrefabContents(editableRoot);
         }
 
-        foreach (var warning in warnings)
+        foreach (var issue in issues)
         {
-            Debug.LogWarning($"{nameof(CompanionSDK_Exporter)}: {warning}");
+            if (issue.isError) Debug.LogError($"{nameof(CompanionSDK_Exporter)}: {issue}");
+            else Debug.LogWarning($"{nameof(CompanionSDK_Exporter)}: {issue}");
         }
         return true;
+    }
+
+    /// <summary>アニメーションの問題を、利用者向けの文章にする（spec/sdk.md §3）。補足（英語）は後ろに付ける</summary>
+    private static string DescribeAnimationIssue(CharacterPackageIssue issue)
+    {
+        string summary = issue.code switch
+        {
+            CharacterPackageErrorCodes.AnimReservedParameterType => "アプリが使うパラメーター名を、違う型で作っています",
+            CharacterPackageErrorCodes.AnimUnsupportedBehaviour => "MatieCoreSDK にない StateMachineBehaviour が付いています（アプリでは動きません）",
+            CharacterPackageErrorCodes.AnimOverrideController => "AnimatorOverrideController は使えません。AnimatorController を指定してください",
+            CharacterPackageErrorCodes.WarnAnyStateRemoved => "状態の中身の Any State の遷移を取り除きました",
+            CharacterPackageErrorCodes.WarnTransitionDropped => "中身の外を指す遷移を取り除きました",
+            CharacterPackageErrorCodes.WarnWalkTagReplaced => "歩きの状態のタグを Walk に置き換えました",
+            CharacterPackageErrorCodes.WarnDefaultClipMissing => "既定の動きのクリップが見つからなかった状態は、動きのない状態になります",
+            CharacterPackageErrorCodes.WarnGenericStateNoMotion => "Generic のキャラクターで、コントローラーを指定しなかった状態は動きがありません",
+            CharacterPackageErrorCodes.WarnExpressionMovesBones => "表情のレイヤーのクリップが、ブレンドシェイプ以外を動かしています",
+            CharacterPackageErrorCodes.WarnAnimatorControllerReplaced => "Animator に設定されていたコントローラーは使わず、アニメーションの設定からマージしたものに置き換えました",
+            CharacterPackageErrorCodes.WarnParameterTypeConflict => "同じ名前のパラメーターを、違う型で作っています（最初の型だけ使います）",
+            CharacterPackageErrorCodes.WarnEmptyController => "指定したコントローラーにレイヤーがありません",
+            _ => "アニメーションの設定の注意",
+        };
+        return string.IsNullOrEmpty(issue.detail) ? $"[{issue.code}] {summary}" : $"[{issue.code}] {summary}（{issue.detail}）";
     }
 
     private bool WriteCompanionDataAndStripDescriptor(string assetPath, out string companionDataAssetPath)

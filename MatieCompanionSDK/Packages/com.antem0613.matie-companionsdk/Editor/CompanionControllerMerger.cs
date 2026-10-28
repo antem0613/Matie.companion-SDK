@@ -19,7 +19,8 @@ public static class CompanionControllerMerger
 
     /// <summary>
     /// outputPath にマージしたコントローラーを作る。settings が null ならすべて既定の中身。
-    /// Generic のキャラクター（isHumanoid が false）では、既定の中身にクリップを入れない（Humanoid 用のクリップは動かないため）
+    /// Generic のキャラクター（isHumanoid が false）では、既定の中身にクリップを入れない（Humanoid 用のクリップは動かないため）。
+    /// 見つかった問題は result.Issues に入る（エラーがあればエクスポートしない）
     /// </summary>
     public static CompanionControllerBuilder.Result Build(CompanionAnimationSettings settings, bool isHumanoid, string outputPath)
     {
@@ -28,34 +29,57 @@ public static class CompanionControllerMerger
             FindClip = isHumanoid ? (System.Func<string, AnimationClip>)FindClip : _ => null,
         };
 
-        var warnings = new List<string>();
-        if (settings != null)
+        var issues = new List<CharacterPackageIssue>();
+        var noMotionSlots = new List<string>();
+        foreach (var slot in Slots)
         {
-            foreach (var slot in Slots)
+            var content = settings != null ? settings.Get(slot) : null;
+            if (content == null || !content.IsSet)
             {
-                var content = settings.Get(slot);
-                if (content == null || !content.IsSet) continue;
-
-                if (content.controller is AnimatorController controller)
-                {
-                    builderSettings.Contents[slot] = CompanionStateContent.FromController(controller);
-                } else
-                {
-                    warnings.Add($"[{slot}] '{content.controller.name}' is not an AnimatorController (an override controller is not supported). The default content is used.");
-                }
+                if (!isHumanoid) noMotionSlots.Add(slot.ToString());
+                continue;
             }
 
-            AddLayer(builderSettings, CompanionLayerSlot.Gesture, settings.gesture, warnings);
-            AddLayer(builderSettings, CompanionLayerSlot.Expression, settings.expression, warnings);
+            if (content.controller is AnimatorController controller)
+            {
+                builderSettings.Contents[slot] = CompanionStateContent.FromController(controller);
+            } else
+            {
+                issues.Add(OverrideControllerIssue(slot.ToString(), content.controller));
+            }
+        }
+
+        //Generic では既定の動きを使えないので、指定しなかった状態は動きがない
+        if (noMotionSlots.Count > 0)
+        {
+            issues.Add(new CharacterPackageIssue(CharacterPackageErrorCodes.WarnGenericStateNoMotion,
+                "These states have no motion: " + string.Join(", ", noMotionSlots), isError: false));
+        }
+
+        if (settings != null)
+        {
+            AddLayer(builderSettings, CompanionLayerSlot.Gesture, settings.gesture, issues);
+            AddLayer(builderSettings, CompanionLayerSlot.Expression, settings.expression, issues);
         }
 
         var result = CompanionControllerBuilder.Build(outputPath, builderSettings);
-        result.Warnings.InsertRange(0, warnings);
+        if (isHumanoid && result.MissingClips.Count > 0)
+        {
+            issues.Add(new CharacterPackageIssue(CharacterPackageErrorCodes.WarnDefaultClipMissing,
+                "Default clips not found (the states have no motion): " + string.Join(", ", result.MissingClips), isError: false));
+        }
+        result.Issues.InsertRange(0, issues);
         return result;
     }
 
+    static CharacterPackageIssue OverrideControllerIssue(string slot, RuntimeAnimatorController controller)
+    {
+        return new CharacterPackageIssue(CharacterPackageErrorCodes.AnimOverrideController,
+            $"[{slot}] '{controller.name}' is not an AnimatorController. An override controller is not supported.");
+    }
+
     static void AddLayer(CompanionControllerBuilder.Settings builderSettings, CompanionLayerSlot slot, CompanionAnimationSettings.LayerContent content,
-        List<string> warnings)
+        List<CharacterPackageIssue> issues)
     {
         if (content == null || !content.IsSet) return;
 
@@ -64,7 +88,7 @@ public static class CompanionControllerMerger
             builderSettings.Layers[slot] = CompanionLayerContent.FromController(controller);
         } else
         {
-            warnings.Add($"[{slot}] '{content.controller.name}' is not an AnimatorController (an override controller is not supported). The layer was not added.");
+            issues.Add(OverrideControllerIssue(slot.ToString(), content.controller));
         }
     }
 

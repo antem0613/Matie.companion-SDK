@@ -66,7 +66,8 @@ class CompanionControllerMergerTests
 
         var result = CompanionControllerMerger.Build(settings, isHumanoid: true, OutputPath);
 
-        Assert.IsTrue(result.Warnings.Any(w => w.Contains("Override")));
+        Assert.IsTrue(result.Issues.Any(i => i.code == CharacterPackageErrorCodes.AnimOverrideController && i.isError));
+        Assert.IsTrue(result.HasErrors);
         Assert.AreEqual(1, Machine(result.Controller, CompanionAnimatorState.Walk).states.Length);
     }
 
@@ -94,6 +95,13 @@ class CompanionControllerMergerTests
     public void Build_Generic_DefaultContentsHaveNoMotion()
     {
         var result = CompanionControllerMerger.Build(null, isHumanoid: false, OutputPath);
+
+        //指定しなかった状態は動きがない（警告にまとめる）
+        var noMotion = result.Issues.Single(i => i.code == CharacterPackageErrorCodes.WarnGenericStateNoMotion);
+        Assert.IsFalse(noMotion.isError);
+        StringAssert.Contains(CompanionAnimatorState.Walk.ToString(), noMotion.detail);
+        //Generic では既定のクリップを探さないので、見つからない警告は出さない
+        Assert.IsFalse(result.Issues.Any(i => i.code == CharacterPackageErrorCodes.WarnDefaultClipMissing));
 
         var walk = Machine(result.Controller, CompanionAnimatorState.Walk);
         Assert.IsTrue(walk.states.All(s => s.state.motion == null));
