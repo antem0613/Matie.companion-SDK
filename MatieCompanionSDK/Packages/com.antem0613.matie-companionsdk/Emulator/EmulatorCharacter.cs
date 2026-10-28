@@ -81,6 +81,9 @@ namespace Antem0613.MatieCompanionSDK.Emulator
         CharacterWindowElement _windowElement;
         Label _status;
         EmulatorDebugMenu _debugMenu;
+        EmulatorConversation _conversation;
+        //吹き出しを置く層。キャラクターのウィンドウの描画のピクセルで置き、ウィンドウの大きさに引き伸ばす（アプリの Canvas と同じ）
+        VisualElement _bubbleLayer;
         bool _isSpeaking;
         bool _isThinking;
         int _agentActivity;
@@ -258,6 +261,16 @@ namespace Antem0613.MatieCompanionSDK.Emulator
             _status.style.paddingBottom = 4;
             _desktop.OverlayLayer.Add(_status);
 
+            _bubbleLayer = new VisualElement { name = "bubbles", pickingMode = PickingMode.Ignore };
+            _bubbleLayer.style.position = Position.Absolute;
+            _bubbleLayer.style.left = 0;
+            _bubbleLayer.style.top = 0;
+            _bubbleLayer.style.transformOrigin = new TransformOrigin(0, 0);
+            _windowElement.Add(_bubbleLayer);
+            //吹き出しはキャラクターのウィンドウの外には出ない（アプリと同じ）
+            _windowElement.style.overflow = Overflow.Hidden;
+            _conversation = new EmulatorConversation(_desktop, this, _bubbleLayer);
+
             //メニューはキャラクターより手前に出すので、デスクトップの最後に置く
             _debugMenu = new EmulatorDebugMenu(_desktop.Root, this);
         }
@@ -331,6 +344,7 @@ namespace Antem0613.MatieCompanionSDK.Emulator
             FrontFacingAfterWalkUpdate();
             FallingUpdate();
             LandingUpdate();
+            _conversation?.Update();
             UpdateWindowElement();
         }
 
@@ -781,6 +795,11 @@ namespace Antem0613.MatieCompanionSDK.Emulator
             _windowElement.style.height = rect.height;
             _windowElement.ShowFrame(EmulatorPrefs.ShowCharacterWindow);
 
+            var render = RenderSize;
+            _bubbleLayer.style.width = render.x;
+            _bubbleLayer.style.height = render.y;
+            _bubbleLayer.style.scale = new Scale(new Vector3(rect.width / Mathf.Max(1f, render.x), rect.height / Mathf.Max(1f, render.y), 1f));
+
             string surface = _isDragging ? "掴まれ" : _isFalling ? "落下" : _isOnWindow ? "ウィンドウの上" : _surface == EmulatorSurface.Taskbar ? "タスクバーの上" : "-";
             _status.text = $"行動: {_currentAction}　場所: {surface}　拡大率: {_scale:0.0}\n" +
                            "キャラクターの上で: ドラッグで掴む・クリック・ホイールで拡縮・右クリックでデバッグ用のメニュー";
@@ -869,6 +888,75 @@ namespace Antem0613.MatieCompanionSDK.Emulator
         }
 
         public void FireTrigger(string name) => _sync?.FireTrigger(name);
+
+        /// <summary>キャラクターのウィンドウの描画の大きさ（ピクセル。アプリの Screen.width・height）</summary>
+        internal Vector2 RenderSize => _renderTexture != null ? new Vector2(_renderTexture.width, _renderTexture.height) : Vector2.one;
+
+        /// <summary>
+        /// キャラクターの描かれた範囲と、頭の位置（描画のピクセル。下が 0）。アプリの CharacterSpeechBubbleUI.TryGetCharacterScreenRect と同じ計算
+        /// </summary>
+        internal bool TryGetCharacterScreenRect(out Rect screenRect, out Vector2 head)
+        {
+            screenRect = default;
+            head = default;
+            if (_camera == null || _model == null) return false;
+
+            bool hasBounds = false;
+            Bounds bounds = default;
+            foreach (var renderer in _model.GetComponentsInChildren<Renderer>())
+            {
+                if (renderer == null || !renderer.enabled) continue;
+                if (!hasBounds) bounds = renderer.bounds;
+                else bounds.Encapsulate(renderer.bounds);
+                hasBounds = true;
+            }
+            if (!hasBounds) return false;
+
+            Transform headBone = _animator != null && _animator.isHuman ? _animator.GetBoneTransform(HumanBodyBones.Head) : null;
+            if (headBone == null) headBone = FindChild(_model, "Head");
+            if (headBone == null) headBone = _model.childCount > 0 ? _model.GetChild(0) : _model;
+
+            var headScreen = _camera.WorldToScreenPoint(headBone.position);
+            if (headScreen.z <= 0f) return false;
+            head = headScreen;
+
+            var size = RenderSize;
+            float minX = float.MaxValue, minY = float.MaxValue, maxX = float.MinValue, maxY = float.MinValue;
+            bool hasPoint = false;
+            for (int i = 0; i < 8; i++)
+            {
+                var corner = bounds.center + Vector3.Scale(bounds.extents,
+                    new Vector3((i & 1) == 0 ? -1 : 1, (i & 2) == 0 ? -1 : 1, (i & 4) == 0 ? -1 : 1));
+                var point = _camera.WorldToScreenPoint(corner);
+                if (point.z <= 0f) continue;
+                hasPoint = true;
+                minX = Mathf.Min(minX, point.x);
+                minY = Mathf.Min(minY, point.y);
+                maxX = Mathf.Max(maxX, point.x);
+                maxY = Mathf.Max(maxY, point.y);
+            }
+            if (!hasPoint) return false;
+
+            minX = Mathf.Clamp(minX, 0f, size.x);
+            maxX = Mathf.Clamp(maxX, 0f, size.x);
+            minY = Mathf.Clamp(minY, 0f, size.y);
+            maxY = Mathf.Clamp(maxY, 0f, size.y);
+            if (maxX <= minX || maxY <= minY) return false;
+
+            screenRect = Rect.MinMaxRect(minX, minY, maxX, maxY);
+            return true;
+        }
+
+        static Transform FindChild(Transform parent, string name)
+        {
+            if (parent.name == name) return parent;
+            for (int i = 0; i < parent.childCount; i++)
+            {
+                var found = FindChild(parent.GetChild(i), name);
+                if (found != null) return found;
+            }
+            return null;
+        }
 
         /// <summary>話している（アプリでは音声の再生中）</summary>
         public void SetSpeaking(bool speaking)
