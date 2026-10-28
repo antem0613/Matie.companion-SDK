@@ -56,8 +56,10 @@ namespace Antem0613.MatieCompanionSDK.Emulator
         {
             var bar = new VisualElement { name = "emulator-talk" };
             bar.style.position = Position.Absolute;
-            bar.style.left = 12;
-            bar.style.bottom = EmulatorDesktop.TaskbarHeight + 12;
+            //画面の横いっぱいの帯を、タスクバーのすぐ上に置く
+            bar.style.left = 0;
+            bar.style.right = 0;
+            bar.style.bottom = EmulatorDesktop.TaskbarHeight;
             bar.style.flexDirection = FlexDirection.Row;
             bar.style.alignItems = Align.Center;
             //アプリの入力欄と同じく、半透明の黒の帯に白い文字
@@ -73,7 +75,7 @@ namespace Antem0613.MatieCompanionSDK.Emulator
             bar.Add(label);
 
             var input = new TextField { name = "emulator-talk-input" };
-            input.style.width = 360;
+            input.style.flexGrow = 1;
             input.style.marginRight = 6;
             //テーマがなくても見えるよう、入力の部分に直接スタイルを付ける
             var box = input.Q(className: TextField.inputUssClassName);
