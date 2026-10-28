@@ -99,12 +99,13 @@ class EmulatorRulesTests
     }
 
     [Test]
-    public void CharacterWindowSize_IsTheStartupSizeTimesTwiceTheScale_UpToTheScreen()
+    public void CharacterWindowSize_IsTheStartupSizeTimesTwiceTheScale()
     {
-        var screen = new Vector2(1920f, 1080f);
-        Assert.AreEqual(new Vector2(500f, 600f), EmulatorRules.CharacterWindowSize(new Vector2(1000f, 1200f), 0.25f, screen));
-        //Windows は画面より大きくしない（縦横それぞれ）
-        Assert.AreEqual(new Vector2(1000f, 1080f), EmulatorRules.CharacterWindowSize(new Vector2(1000f, 1200f), 0.5f, screen));
-        Assert.AreEqual(new Vector2(1920f, 1080f), EmulatorRules.CharacterWindowSize(new Vector2(1000f, 1200f), 1f, screen));
+        //起動時はモニターの大きさで抑えられる（1920×1080 で 1000×1080）
+        var startup = EmulatorRules.StartupWindowSize(new Vector2(1000f, 1200f), new Vector2(1920f, 1080f));
+        Assert.AreEqual(new Vector2(1000f, 1080f), startup);
+        //大きさを変えるときは抑えられない（画面より大きくなる）
+        Assert.AreEqual(new Vector2(2000f, 2160f), EmulatorRules.CharacterWindowSize(startup, 1f));
+        Assert.AreEqual(new Vector2(500f, 540f), EmulatorRules.CharacterWindowSize(startup, 0.25f));
     }
 }

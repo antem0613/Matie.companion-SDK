@@ -131,13 +131,21 @@ namespace Antem0613.MatieCompanionSDK.Emulator
         }
 
         /// <summary>
-        /// キャラクターのウィンドウの大きさ。アプリは起動時の大きさに拡大率の 2 倍を掛けて SetWindowPos で頼むが（TryResizeWindow）、
-        /// Windows はウィンドウを最大の追跡サイズ（ほぼ画面の大きさ。SM_CXMAXTRACK・SM_CYMAXTRACK）より大きくしないので、縦横それぞれ maxSize で抑える
+        /// キャラクターのウィンドウの起動時の大きさ。アプリは 1000×1200 で起動を頼むが、起動時のウィンドウはモニターの大きさで抑えられる
+        /// （1920×1080 のモニターで 999×1080。2026-10-29 にアプリのログで確認）。アプリはこれを拡大率の基準にし、描画の解像度もこのまま変えない
         /// </summary>
-        public static Vector2 CharacterWindowSize(Vector2 baseSize, float scale, Vector2 maxSize)
+        public static Vector2 StartupWindowSize(Vector2 requested, Vector2 monitor)
         {
-            var requested = baseSize * (scale * 2f);
-            return new Vector2(Mathf.Min(requested.x, maxSize.x), Mathf.Min(requested.y, maxSize.y));
+            return new Vector2(Mathf.Min(requested.x, monitor.x), Mathf.Min(requested.y, monitor.y));
+        }
+
+        /// <summary>
+        /// キャラクターのウィンドウの大きさ。アプリは起動時の大きさに拡大率の 2 倍を掛けて SetWindowPos で頼み（TryResizeWindow）、
+        /// 画面より大きくてもそのままの大きさになる（ログで確認）
+        /// </summary>
+        public static Vector2 CharacterWindowSize(Vector2 startupSize, float scale)
+        {
+            return startupSize * (scale * 2f);
         }
     }
 }

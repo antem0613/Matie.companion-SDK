@@ -56,11 +56,11 @@ namespace Antem0613.MatieCompanionSDK.Emulator
         [SerializeField] float stateEnterMaxWaitSeconds = 60f;
 
         [Header("キャラクターのウィンドウ（アプリの起動時の大きさ・カメラ）")]
+        //アプリが起動時に頼む大きさ（Constant.CharacterWindowWidth・Height）。実際はモニターの大きさで抑えられる
         [SerializeField] Vector2 baseWindowSize = new Vector2(1000f, 1200f);
         [SerializeField] float orthographicSize = 4f;
         [SerializeField] float cameraDistance = 10f;
         [SerializeField] float dragThreshold = 5f;
-        [SerializeField] int maxRenderTextureHeight = 2048;
 
         //アプリの walkBlockFrame（エミュレーターでは移動が妨げられないので使わない）
         const float OpaqueAlpha = 0.1f;
@@ -128,8 +128,11 @@ namespace Antem0613.MatieCompanionSDK.Emulator
         public EmulatorGroundAction CurrentAction => _currentAction;
         public float Scale => _scale;
         public Vector2 Feet => _feet;
-        /// <summary>キャラクターのウィンドウの大きさ（モニターより大きくはならない。Game ビューの大きさにはよらない）</summary>
-        Vector2 WindowSize => EmulatorRules.CharacterWindowSize(baseWindowSize, _scale, _desktop.Resolution);
+        /// <summary>キャラクターのウィンドウの起動時の大きさ（拡大率の基準。描画の解像度）</summary>
+        Vector2 StartupWindowSize => EmulatorRules.StartupWindowSize(baseWindowSize, _desktop.Resolution);
+
+        /// <summary>キャラクターのウィンドウの大きさ（画面より大きくなることもある。アプリと同じ）</summary>
+        Vector2 WindowSize => EmulatorRules.CharacterWindowSize(StartupWindowSize, _scale);
 
         public Rect WindowRect
         {
@@ -255,11 +258,10 @@ namespace Antem0613.MatieCompanionSDK.Emulator
 
         void ResizeWindow()
         {
-            var size = WindowSize;
-            //描く解像度だけ抑える（表示する大きさはウィンドウのまま。正投影なので写る範囲は変わらない）
-            float resolution = Mathf.Min(1f, maxRenderTextureHeight / Mathf.Max(1f, size.y));
-            int width = Mathf.Max(16, Mathf.RoundToInt(size.x * resolution));
-            int height = Mathf.Max(16, Mathf.RoundToInt(size.y * resolution));
+            //アプリは、ウィンドウを大きくしても起動時の解像度のまま描いて、ウィンドウに引き伸ばす（ログの screen が変わらない）。同じにする
+            var size = StartupWindowSize;
+            int width = Mathf.Max(16, Mathf.RoundToInt(size.x));
+            int height = Mathf.Max(16, Mathf.RoundToInt(size.y));
 
             if (_renderTexture == null || _renderTexture.width != width || _renderTexture.height != height)
             {
