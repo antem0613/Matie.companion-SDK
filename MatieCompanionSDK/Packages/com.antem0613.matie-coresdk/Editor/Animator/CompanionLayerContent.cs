@@ -19,7 +19,7 @@ namespace Antem0613.MatieCoreSDK.Editor
 
     /// <summary>
     /// レイヤーの枠に入れる中身。作者のコントローラーのベースレイヤーを、枠の名前のレイヤーとして足す。
-    /// ブレンドは上書き（Override）、重みは 1。レイヤーはアプリの行動とは関係しないので、抜ける遷移・合図は足さない。
+    /// ブレンドは上書き（Override）、重みは 1。アバターマスクは、作者がベースレイヤーの設定に付けたものを使う（なければ全身）。レイヤーはアプリの行動とは関係しないので、抜ける遷移・合図は足さない。
     /// Any State の遷移はそのレイヤーの中だけに効くので、そのまま使える
     /// </summary>
     public sealed class CompanionLayerContent
@@ -28,20 +28,18 @@ namespace Antem0613.MatieCoreSDK.Editor
         public static readonly CompanionLayerSlot[] Order = { CompanionLayerSlot.Gesture, CompanionLayerSlot.Expression };
 
         readonly AnimatorController _source;
-        readonly AvatarMask _mask;
 
-        CompanionLayerContent(AnimatorController source, AvatarMask mask)
+        CompanionLayerContent(AnimatorController source)
         {
             _source = source;
-            _mask = mask;
         }
 
         /// <summary>
-        /// 作者のコントローラーのベースレイヤーを使う。mask を指定すると、そのレイヤーが動かす部位を絞る（ジェスチャー向け）
+        /// 作者のコントローラーのベースレイヤーを使う
         /// </summary>
-        public static CompanionLayerContent FromController(AnimatorController source, AvatarMask mask = null)
+        public static CompanionLayerContent FromController(AnimatorController source)
         {
-            return new CompanionLayerContent(source, mask);
+            return new CompanionLayerContent(source);
         }
 
         internal void Build(AnimatorController controller, CompanionLayerSlot slot, Action<string> warn)
@@ -66,7 +64,7 @@ namespace Antem0613.MatieCoreSDK.Editor
                 stateMachine = machine,
                 blendingMode = AnimatorLayerBlendingMode.Override,
                 defaultWeight = 1f,
-                avatarMask = _mask,
+                avatarMask = _source.layers[0].avatarMask,
             });
 
             var copy = AnimatorStateMachineCopier.CopyInto(_source.layers[0].stateMachine, machine, controller, warn, copyAnyState: true);

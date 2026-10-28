@@ -246,9 +246,15 @@ namespace Antem0613.MatieCoreSDK.Editor.Tests
             Assert.IsTrue(a.transitions.Single(t => t.destinationState != null && t.destinationState.name == "EndA").hasExitTime);
         }
 
-        AnimatorController CreateLayerSource(string name, AnimationClip clip)
+        AnimatorController CreateLayerSource(string name, AnimationClip clip, AvatarMask mask = null)
         {
             var source = AnimatorController.CreateAnimatorControllerAtPath($"{Folder}/{name}.controller");
+            if (mask != null)
+            {
+                var sourceLayers = source.layers;
+                sourceLayers[0].avatarMask = mask;
+                source.layers = sourceLayers;
+            }
             source.AddParameter("LayerParam", AnimatorControllerParameterType.Bool);
             var root = source.layers[0].stateMachine;
             var rest = root.AddState("Rest");
@@ -266,9 +272,9 @@ namespace Antem0613.MatieCoreSDK.Editor.Tests
             var mask = new AvatarMask { name = "Hands" };
             AssetDatabase.CreateAsset(mask, Folder + "/Hands.mask");
             var settings = new CompanionControllerBuilder.Settings();
-            //足す順と関係なく、ベース → ジェスチャー → 表情の順に重ねる
+            //足す順と関係なく、ベース → ジェスチャー → 表情の順に重ねる。マスクは作者のベースレイヤーのもの
             settings.Layers[CompanionLayerSlot.Expression] = CompanionLayerContent.FromController(CreateLayerSource("Face", null));
-            settings.Layers[CompanionLayerSlot.Gesture] = CompanionLayerContent.FromController(CreateLayerSource("Wave", Clip("WaveClip")), mask);
+            settings.Layers[CompanionLayerSlot.Gesture] = CompanionLayerContent.FromController(CreateLayerSource("Wave", Clip("WaveClip"), mask));
             var controller = CompanionControllerBuilder.Build(OutputPath, settings).Controller;
 
             var layers = controller.layers;

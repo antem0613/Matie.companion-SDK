@@ -77,9 +77,11 @@ class CompanionControllerMergerTests
         source.layers[0].stateMachine.AddState("Rest");
         var mask = new AvatarMask { name = "Hands" };
         AssetDatabase.CreateAsset(mask, Folder + "/Hands.mask");
+        var sourceLayers = source.layers;
+        sourceLayers[0].avatarMask = mask;
+        source.layers = sourceLayers;
         var settings = _character.GetComponent<CompanionAnimationSettings>();
         settings.gesture.controller = source;
-        settings.gesture.avatarMask = mask;
 
         var layers = CompanionControllerMerger.Build(settings, isHumanoid: true, OutputPath).Controller.layers;
 

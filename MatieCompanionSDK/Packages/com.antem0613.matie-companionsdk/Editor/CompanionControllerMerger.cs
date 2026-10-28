@@ -45,8 +45,8 @@ public static class CompanionControllerMerger
                 }
             }
 
-            AddLayer(builderSettings, CompanionLayerSlot.Gesture, settings.gesture, settings.gesture.avatarMask, warnings);
-            AddLayer(builderSettings, CompanionLayerSlot.Expression, settings.expression, null, warnings);
+            AddLayer(builderSettings, CompanionLayerSlot.Gesture, settings.gesture, warnings);
+            AddLayer(builderSettings, CompanionLayerSlot.Expression, settings.expression, warnings);
         }
 
         var result = CompanionControllerBuilder.Build(outputPath, builderSettings);
@@ -55,13 +55,13 @@ public static class CompanionControllerMerger
     }
 
     static void AddLayer(CompanionControllerBuilder.Settings builderSettings, CompanionLayerSlot slot, CompanionAnimationSettings.LayerContent content,
-        AvatarMask mask, List<string> warnings)
+        List<string> warnings)
     {
         if (content == null || !content.IsSet) return;
 
         if (content.controller is AnimatorController controller)
         {
-            builderSettings.Layers[slot] = CompanionLayerContent.FromController(controller, mask);
+            builderSettings.Layers[slot] = CompanionLayerContent.FromController(controller);
         } else
         {
             warnings.Add($"[{slot}] '{content.controller.name}' is not an AnimatorController (an override controller is not supported). The layer was not added.");
