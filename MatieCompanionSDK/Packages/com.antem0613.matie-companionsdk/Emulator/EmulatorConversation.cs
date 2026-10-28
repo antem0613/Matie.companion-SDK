@@ -56,22 +56,23 @@ namespace Antem0613.MatieCompanionSDK.Emulator
         {
             var bar = new VisualElement { name = "emulator-talk" };
             bar.style.position = Position.Absolute;
-            //画面の横いっぱいの帯を、タスクバーのすぐ上に置く
+            //画面の横いっぱいの帯を、タスクバーから少し離して置く
             bar.style.left = 0;
             bar.style.right = 0;
-            bar.style.bottom = EmulatorDesktop.TaskbarHeight;
+            bar.style.bottom = EmulatorDesktop.TaskbarHeight + 16;
             bar.style.flexDirection = FlexDirection.Row;
             bar.style.alignItems = Align.Center;
             //アプリの入力欄と同じく、半透明の黒の帯に白い文字
             bar.style.backgroundColor = new Color(0f, 0f, 0f, 0.6f);
             bar.style.paddingLeft = 10;
             bar.style.paddingRight = 6;
-            bar.style.paddingTop = 6;
-            bar.style.paddingBottom = 6;
+            bar.style.paddingTop = 10;
+            bar.style.paddingBottom = 10;
 
             var label = new Label("話しかける") { pickingMode = PickingMode.Ignore };
             label.style.color = new Color(1f, 1f, 1f, 0.7f);
             label.style.marginRight = 6;
+            label.style.fontSize = 16;
             bar.Add(label);
 
             var input = new TextField { name = "emulator-talk-input" };
@@ -87,7 +88,8 @@ namespace Antem0613.MatieCompanionSDK.Emulator
                 box.style.paddingRight = 4;
                 box.style.paddingTop = 3;
                 box.style.paddingBottom = 3;
-                box.style.minHeight = 22;
+                box.style.minHeight = 36;
+                box.style.fontSize = 18;
                 EmulatorStyles.Border(box, Color.clear, 0f);
             }
             input.textSelection.cursorColor = Color.white;
