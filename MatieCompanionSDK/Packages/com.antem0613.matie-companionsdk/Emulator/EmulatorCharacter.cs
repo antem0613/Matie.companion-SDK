@@ -74,6 +74,10 @@ namespace Antem0613.MatieCompanionSDK.Emulator
         Texture2D _pixelReader;
         CharacterWindowElement _windowElement;
         Label _status;
+        EmulatorDebugMenu _debugMenu;
+        bool _isSpeaking;
+        bool _isThinking;
+        int _agentActivity;
 
         Vector3 _modelBasePosition;
         float _frontYaw;
@@ -118,6 +122,9 @@ namespace Antem0613.MatieCompanionSDK.Emulator
         public bool IsDragging => _isDragging;
         public bool IsFalling => _isFalling;
         public bool IsOnWindow => _isOnWindow;
+        public bool IsSpeaking => _isSpeaking;
+        public bool IsThinking => _isThinking;
+        public int AgentActivity => _agentActivity;
         public EmulatorGroundAction CurrentAction => _currentAction;
         public float Scale => _scale;
         public Vector2 Feet => _feet;
@@ -237,6 +244,9 @@ namespace Antem0613.MatieCompanionSDK.Emulator
             _status.style.paddingTop = 4;
             _status.style.paddingBottom = 4;
             _desktop.OverlayLayer.Add(_status);
+
+            //メニューはキャラクターより手前に出すので、デスクトップの最後に置く
+            _debugMenu = new EmulatorDebugMenu(_desktop.Root, this);
         }
 
         void ResizeWindow()
@@ -747,7 +757,7 @@ namespace Antem0613.MatieCompanionSDK.Emulator
 
             string surface = _isDragging ? "掴まれ" : _isFalling ? "落下" : _isOnWindow ? "ウィンドウの上" : _surface == EmulatorSurface.Taskbar ? "タスクバーの上" : "-";
             _status.text = $"行動: {_currentAction}　場所: {surface}　拡大率: {_scale:0.0}\n" +
-                           "ドラッグで掴む・クリック・ホイールで拡縮（キャラクターの上で）";
+                           "キャラクターの上で: ドラッグで掴む・クリック・ホイールで拡縮・右クリックでデバッグ用のメニュー";
         }
 
         bool _pressed;
@@ -757,6 +767,14 @@ namespace Antem0613.MatieCompanionSDK.Emulator
 
         void OnPointerDown(PointerDownEvent e)
         {
+            //右クリックはデバッグ用のメニュー（アプリでは設定ダイアログ）
+            if (e.button == 1)
+            {
+                _debugMenu.Open(e.position);
+                e.StopPropagation();
+                return;
+            }
+
             if (e.button != 0) return;
 
             _pressed = true;
@@ -810,10 +828,41 @@ namespace Antem0613.MatieCompanionSDK.Emulator
 
             //アプリは 1 ノッチ（120）ごとに scrollStep だけ変える。UI Toolkit のホイールの量は環境で違うので、1 回を 1 ノッチとする
             float notch = -Mathf.Sign(e.delta.y) * scrollMultiplier;
-            _scale = Mathf.Clamp(_scale + notch * scrollStep, minScale, maxScale);
+            SetScale(_scale + notch * scrollStep);
+            e.StopPropagation();
+        }
+
+        // ---- デバッグ用のメニューからの操作（アプリでは、TTS・エージェント・メインプロセスから来るもの）
+
+        /// <summary>拡大率を変える（アプリの SetCharacterScale。範囲に収める）</summary>
+        public void SetScale(float scale)
+        {
+            _scale = Mathf.Clamp(scale, Mathf.Min(minScale, maxScale), Mathf.Max(minScale, maxScale));
             _model.localScale = Vector3.one * _scale;
             ResizeWindow();
-            e.StopPropagation();
+        }
+
+        public void FireTrigger(string name) => _sync?.FireTrigger(name);
+
+        /// <summary>話している（アプリでは音声の再生中）</summary>
+        public void SetSpeaking(bool speaking)
+        {
+            _isSpeaking = speaking;
+            _sync?.SetSpeaking(speaking);
+        }
+
+        /// <summary>返事を考えている（アプリでは応答を待つ間）</summary>
+        public void SetThinking(bool thinking)
+        {
+            _isThinking = thinking;
+            _sync?.SetThinking(thinking);
+        }
+
+        /// <summary>エージェントの作業内容（0 は作業なし）</summary>
+        public void SetAgentActivity(int activity)
+        {
+            _agentActivity = activity;
+            _sync?.SetAgentActivity(activity);
         }
 
         /// <summary>
