@@ -196,6 +196,9 @@ namespace Antem0613.MatieCoreSDK.Editor.Tests
                 Assert.IsTrue(end.transitions.Any(t => t.isExit && t.hasExitTime && t.conditions.Length == 0), end.name);
             }
 
+            //印はコントローラーに残さない（アプリの SDK の版に依らず読めるように）
+            Assert.IsFalse(AllStates(sit).Any(s => s.behaviours.OfType<CompanionEndState>().Any()));
+
             //入れ子を抜けたら、この中身を抜ける
             var nested = sit.stateMachines.Single().stateMachine;
             Assert.IsTrue(sit.GetStateMachineTransitions(nested).Any(t => t.isExit));

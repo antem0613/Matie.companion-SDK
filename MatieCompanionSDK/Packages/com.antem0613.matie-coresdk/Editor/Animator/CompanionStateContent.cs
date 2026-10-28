@@ -278,6 +278,24 @@ namespace Antem0613.MatieCoreSDK.Editor
                 {
                     copy.ParentOf(nested).AddStateMachineExitTransition(nested);
                 }
+
+                //終わりの状態の印は組み立てにだけ使う。アプリに入っていない版の SDK でも読めるよう、コントローラーには残さない
+                foreach (var state in copy.States)
+                {
+                    RemoveEndStateMarkers(state);
+                }
+            }
+
+            static void RemoveEndStateMarkers(AnimatorState state)
+            {
+                var behaviours = state.behaviours;
+                if (!Array.Exists(behaviours, b => b is CompanionEndState)) return;
+
+                state.behaviours = Array.FindAll(behaviours, b => !(b is CompanionEndState));
+                foreach (var marker in behaviours)
+                {
+                    if (marker is CompanionEndState) UnityEngine.Object.DestroyImmediate(marker, true);
+                }
             }
 
             static bool IsEndState(AnimatorState state)
