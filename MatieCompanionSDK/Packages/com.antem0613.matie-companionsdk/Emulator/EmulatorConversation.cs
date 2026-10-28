@@ -12,6 +12,7 @@ namespace Antem0613.MatieCompanionSDK.Emulator
     {
         //アプリの値（TTSManager・CharacterSpeechBubbleUI・吹き出しのプレハブ。Character.unity）
         const string ThinkingText = "…";
+        const string PlaceholderText = "話しかける";
         const float HideDelaySeconds = 3f;
         const float LayoutIntervalSeconds = 0.2f;
         const float HorizontalScreenMargin = 12f;
@@ -69,12 +70,6 @@ namespace Antem0613.MatieCompanionSDK.Emulator
             bar.style.paddingTop = 10;
             bar.style.paddingBottom = 10;
 
-            var label = new Label("話しかける") { pickingMode = PickingMode.Ignore };
-            label.style.color = new Color(1f, 1f, 1f, 0.7f);
-            label.style.marginRight = 6;
-            label.style.fontSize = 16;
-            bar.Add(label);
-
             var input = new TextField { name = "emulator-talk-input" };
             input.style.flexGrow = 1;
             input.style.marginRight = 6;
@@ -91,6 +86,24 @@ namespace Antem0613.MatieCompanionSDK.Emulator
                 box.style.minHeight = 36;
                 box.style.fontSize = 18;
                 EmulatorStyles.Border(box, Color.clear, 0f);
+
+                //プレースホルダー。TextField のプレースホルダーは色をテーマで付けるので、自前の文字を重ねる。
+                //変換中の文字と重ならないよう、空でもフォーカスがある間は隠す
+                var placeholder = new Label(PlaceholderText) { pickingMode = PickingMode.Ignore };
+                placeholder.style.position = Position.Absolute;
+                placeholder.style.left = 6;
+                placeholder.style.top = 0;
+                placeholder.style.bottom = 0;
+                placeholder.style.unityTextAlign = TextAnchor.MiddleLeft;
+                placeholder.style.color = new Color(1f, 1f, 1f, 0.5f);
+                placeholder.style.fontSize = 18;
+                box.Add(placeholder);
+
+                bool focused = false;
+                void Refresh() => placeholder.style.display = !focused && string.IsNullOrEmpty(input.value) ? DisplayStyle.Flex : DisplayStyle.None;
+                input.RegisterCallback<FocusInEvent>(_ => { focused = true; Refresh(); });
+                input.RegisterCallback<FocusOutEvent>(_ => { focused = false; Refresh(); });
+                input.RegisterValueChangedCallback(_ => Refresh());
             }
             input.textSelection.cursorColor = Color.white;
             input.textSelection.selectionColor = new Color(1f, 1f, 1f, 0.35f);
