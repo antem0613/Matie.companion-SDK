@@ -128,8 +128,8 @@ namespace Antem0613.MatieCompanionSDK.Emulator
         public EmulatorGroundAction CurrentAction => _currentAction;
         public float Scale => _scale;
         public Vector2 Feet => _feet;
-        /// <summary>キャラクターのウィンドウの大きさ（画面より大きくはならない）</summary>
-        Vector2 WindowSize => EmulatorRules.CharacterWindowSize(baseWindowSize, _scale, _desktop.ScreenSize);
+        /// <summary>キャラクターのウィンドウの大きさ（モニターより大きくはならない。Game ビューの大きさにはよらない）</summary>
+        Vector2 WindowSize => EmulatorRules.CharacterWindowSize(baseWindowSize, _scale, _desktop.Resolution);
 
         public Rect WindowRect
         {
