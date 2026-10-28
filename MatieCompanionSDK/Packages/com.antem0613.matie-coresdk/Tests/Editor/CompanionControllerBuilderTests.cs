@@ -305,6 +305,28 @@ namespace Antem0613.MatieCoreSDK.Editor.Tests
         }
 
         [Test]
+        public void Layer_WarnsStateWithNoWayOut()
+        {
+            //Any State → Act だけで、Act から戻る遷移がない（クリックで入ったまま止まる）
+            var deadEnd = CreateLayerSource("DeadEnd", Clip("WaveClip"));
+            var settings = new CompanionControllerBuilder.Settings();
+            settings.Layers[CompanionLayerSlot.Gesture] = CompanionLayerContent.FromController(deadEnd);
+            var result = CompanionControllerBuilder.Build(OutputPath, settings);
+            Assert.IsTrue(HasIssue(result, CharacterPackageErrorCodes.WarnLayerDeadEnd, false, "Act"));
+            //既定の状態（何もしない状態）は、出る遷移がなくてもよい
+            Assert.IsFalse(HasIssue(result, CharacterPackageErrorCodes.WarnLayerDeadEnd, false, "Rest"));
+
+            //Act から Rest へ戻る遷移があれば警告しない
+            var returning = CreateLayerSource("Returning", Clip("WaveClip"));
+            var states = returning.layers[0].stateMachine.states;
+            var act = states.Single(s => s.state.name == "Act").state;
+            act.AddTransition(states.Single(s => s.state.name == "Rest").state).hasExitTime = true;
+            settings.Layers[CompanionLayerSlot.Gesture] = CompanionLayerContent.FromController(returning);
+            result = CompanionControllerBuilder.Build(OutputPath, settings);
+            Assert.IsFalse(HasIssue(result, CharacterPackageErrorCodes.WarnLayerDeadEnd, false));
+        }
+
+        [Test]
         public void ExpressionLayer_WarnsClipsThatMoveMoreThanBlendShapes()
         {
             var boneClip = Clip("BoneClip");

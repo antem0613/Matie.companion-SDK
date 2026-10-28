@@ -1695,6 +1695,7 @@ public class CompanionSDK_Exporter : EditorWindow
             CharacterPackageErrorCodes.WarnAnimatorControllerReplaced => "Animator に設定されていたコントローラーは使わず、アニメーションの設定からマージしたものに置き換えました",
             CharacterPackageErrorCodes.WarnParameterTypeConflict => "同じ名前のパラメーターを、違う型で作っています（最初の型だけ使います）",
             CharacterPackageErrorCodes.WarnEmptyController => "指定したコントローラーにレイヤーがありません",
+            CharacterPackageErrorCodes.WarnLayerDeadEnd => "ジェスチャー・表情のレイヤーに、入ったら戻らない状態があります（その状態で止まり、下の動きが見えなくなります）",
             _ => "アニメーションの設定の注意",
         };
         return string.IsNullOrEmpty(issue.detail) ? $"[{issue.code}] {summary}" : $"[{issue.code}] {summary}（{issue.detail}）";

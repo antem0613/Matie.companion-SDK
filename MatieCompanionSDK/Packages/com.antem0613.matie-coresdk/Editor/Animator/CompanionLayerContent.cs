@@ -74,9 +74,27 @@ namespace Antem0613.MatieCoreSDK.Editor
                 CompanionStateContent.RemoveEndStateMarkers(state);
             }
 
+            WarnDeadEnds(machine, copy, report);
             if (slot == CompanionLayerSlot.Expression)
             {
                 WarnNonBlendShapeClips(copy, report);
+            }
+        }
+
+        /// <summary>
+        /// 入ったら抜けられない状態（出る遷移がなく、Any State からもほかの状態へ移れない）を警告する。
+        /// レイヤーはそこで止まり、重み 1 で上書きし続けるため、下の行動の動きが見えなくなる。既定の状態（何もしない状態）は除く
+        /// </summary>
+        static void WarnDeadEnds(AnimatorStateMachine machine, AnimatorStateMachineCopier.Copy copy, Action<CharacterPackageIssue> report)
+        {
+            foreach (var state in copy.States)
+            {
+                if (state == machine.defaultState || state.transitions.Length > 0) continue;
+                if (Array.Exists(machine.anyStateTransitions, t => t.destinationState != state)) continue;
+
+                report(new CharacterPackageIssue(CharacterPackageErrorCodes.WarnLayerDeadEnd,
+                    $"The state '{state.name}' has no transition out. Once entered, the layer stays there and keeps overriding the motion below.",
+                    isError: false));
             }
         }
 
