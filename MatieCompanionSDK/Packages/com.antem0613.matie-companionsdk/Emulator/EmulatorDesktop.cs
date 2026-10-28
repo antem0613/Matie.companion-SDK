@@ -6,7 +6,9 @@ namespace Antem0613.MatieCompanionSDK.Emulator
 {
     /// <summary>
     /// 疑似デスクトップ（壁紙・タスクバー・ウィンドウ）。UI Toolkit で Game ビュー全体に描く（docs/sdk-emulator.md）。
-    /// 座標はピクセル（左上が原点、下が正）。キャラクターのウィンドウは、いつもほかのウィンドウより手前に置く（アプリは常に最前面）
+    /// 座標は疑似デスクトップのピクセル（左上が原点、下が正）。疑似デスクトップの大きさはモニターの解像度にし、Game ビューに収まるよう縮めて表示する
+    /// （キャラクターのウィンドウの大きさはアプリと同じピクセルなので、Game ビューのピクセルのままでは画面に対して大きく見えるため）。
+    /// キャラクターのウィンドウは、いつもほかのウィンドウより手前に置く（アプリは常に最前面）
     /// </summary>
     [DisallowMultipleComponent]
     public class EmulatorDesktop : MonoBehaviour
@@ -35,11 +37,22 @@ namespace Antem0613.MatieCompanionSDK.Emulator
 
         public VisualElement Root => _document != null ? _document.rootVisualElement : null;
 
-        /// <summary>画面の幅・高さ（ピクセル）</summary>
-        public Vector2 ScreenSize => new Vector2(Screen.width, Screen.height);
+        /// <summary>疑似デスクトップの解像度（モニターの解像度。Game ビューの縦横比が違うと、どちらかが少し広くなる）</summary>
+        public Vector2 Resolution { get; private set; }
+
+        /// <summary>画面の幅・高さ（疑似デスクトップのピクセル）</summary>
+        public Vector2 ScreenSize
+        {
+            get
+            {
+                var root = Root;
+                if (root != null && !float.IsNaN(root.layout.width) && root.layout.width > 0f) return root.layout.size;
+                return Resolution;
+            }
+        }
 
         /// <summary>タスクバーの上端（アプリの作業領域の下端。地面）</summary>
-        public float GroundY => Screen.height - TaskbarHeight;
+        public float GroundY => ScreenSize.y - TaskbarHeight;
 
         /// <summary>表示中のウィンドウの矩形（手前から奥の順）</summary>
         public IReadOnlyList<Rect> VisibleWindowRects
@@ -70,10 +83,15 @@ namespace Antem0613.MatieCompanionSDK.Emulator
 
         void Awake()
         {
+            //アプリはモニターのピクセルで動くので、疑似デスクトップもモニターの解像度で作り、Game ビュー全体が収まるよう縮める
+            var monitor = Screen.currentResolution;
+            Resolution = monitor.width > 0 && monitor.height > 0 ? new Vector2(monitor.width, monitor.height) : new Vector2(1920f, 1080f);
+
             var panel = ScriptableObject.CreateInstance<PanelSettings>();
             panel.name = "CompanionEmulatorPanel";
-            panel.scaleMode = PanelScaleMode.ConstantPixelSize;
-            panel.scale = 1f;
+            panel.scaleMode = PanelScaleMode.ScaleWithScreenSize;
+            panel.referenceResolution = new Vector2Int(Mathf.RoundToInt(Resolution.x), Mathf.RoundToInt(Resolution.y));
+            panel.screenMatchMode = PanelScreenMatchMode.Expand;
             panel.sortingOrder = 100;
             panel.clearColor = true;
             panel.colorClearValue = Color.black;
@@ -121,8 +139,9 @@ namespace Antem0613.MatieCompanionSDK.Emulator
 
             _windows.Clear();
             _windowCount = 0;
-            AddWindow(new Rect(Screen.width * 0.12f, Screen.height * 0.30f, Screen.width * 0.34f, Screen.height * 0.40f));
-            AddWindow(new Rect(Screen.width * 0.52f, Screen.height * 0.18f, Screen.width * 0.30f, Screen.height * 0.34f));
+            var size = Resolution;
+            AddWindow(new Rect(size.x * 0.12f, size.y * 0.30f, size.x * 0.34f, size.y * 0.40f));
+            AddWindow(new Rect(size.x * 0.52f, size.y * 0.18f, size.x * 0.30f, size.y * 0.34f));
         }
 
         static VisualElement FullLayer(string name)
@@ -160,7 +179,8 @@ namespace Antem0613.MatieCompanionSDK.Emulator
         Rect DefaultNewWindowRect()
         {
             float offset = 40f * (_windowCount % 6);
-            return new Rect(Screen.width * 0.25f + offset, Screen.height * 0.15f + offset, Screen.width * 0.3f, Screen.height * 0.3f);
+            var size = ScreenSize;
+            return new Rect(size.x * 0.25f + offset, size.y * 0.15f + offset, size.x * 0.3f, size.y * 0.3f);
         }
 
         /// <summary>疑似ウィンドウを追加して、最前面にする</summary>
