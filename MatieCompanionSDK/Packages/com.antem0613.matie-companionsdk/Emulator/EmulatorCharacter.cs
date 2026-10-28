@@ -128,11 +128,14 @@ namespace Antem0613.MatieCompanionSDK.Emulator
         public EmulatorGroundAction CurrentAction => _currentAction;
         public float Scale => _scale;
         public Vector2 Feet => _feet;
+        /// <summary>キャラクターのウィンドウの大きさ（画面より大きくはならない）</summary>
+        Vector2 WindowSize => EmulatorRules.CharacterWindowSize(baseWindowSize, _scale, _desktop.ScreenSize);
+
         public Rect WindowRect
         {
             get
             {
-                var size = EmulatorRules.CharacterWindowSize(baseWindowSize, _scale);
+                var size = WindowSize;
                 return new Rect(_feet - size * 0.5f, size);
             }
         }
@@ -252,7 +255,7 @@ namespace Antem0613.MatieCompanionSDK.Emulator
 
         void ResizeWindow()
         {
-            var size = EmulatorRules.CharacterWindowSize(baseWindowSize, _scale);
+            var size = WindowSize;
             //描く解像度だけ抑える（表示する大きさはウィンドウのまま。正投影なので写る範囲は変わらない）
             float resolution = Mathf.Min(1f, maxRenderTextureHeight / Mathf.Max(1f, size.y));
             int width = Mathf.Max(16, Mathf.RoundToInt(size.x * resolution));

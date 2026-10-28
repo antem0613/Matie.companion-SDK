@@ -131,11 +131,13 @@ namespace Antem0613.MatieCompanionSDK.Emulator
         }
 
         /// <summary>
-        /// キャラクターのウィンドウの大きさ（アプリは起動時の大きさに、拡大率の 2 倍を掛ける。TryResizeWindow）
+        /// キャラクターのウィンドウの大きさ。アプリは起動時の大きさに拡大率の 2 倍を掛けて SetWindowPos で頼むが（TryResizeWindow）、
+        /// Windows はウィンドウを最大の追跡サイズ（ほぼ画面の大きさ。SM_CXMAXTRACK・SM_CYMAXTRACK）より大きくしないので、縦横それぞれ maxSize で抑える
         /// </summary>
-        public static Vector2 CharacterWindowSize(Vector2 baseSize, float scale)
+        public static Vector2 CharacterWindowSize(Vector2 baseSize, float scale, Vector2 maxSize)
         {
-            return baseSize * (scale * 2f);
+            var requested = baseSize * (scale * 2f);
+            return new Vector2(Mathf.Min(requested.x, maxSize.x), Mathf.Min(requested.y, maxSize.y));
         }
     }
 }
