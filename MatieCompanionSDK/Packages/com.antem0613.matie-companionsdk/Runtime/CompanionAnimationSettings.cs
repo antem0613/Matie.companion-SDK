@@ -53,6 +53,10 @@ public class CompanionAnimationSettings : MonoBehaviour
     [Tooltip("表情。ブレンドシェイプだけを動かす（骨を動かすクリップはエクスポート時に注意が出る）")]
     public LayerContent expression = new LayerContent();
 
+    [Header("行動の選び方")]
+    [Tooltip("Enabled を有効にすると、行動の重み・待機と座りを続ける秒数・歩く距離（画面のピクセル）をこの値にする。無効ならアプリの既定値")]
+    public CompanionActionSettings actions = new CompanionActionSettings();
+
     /// <summary>
     /// 状態の種類の中身を返す
     /// </summary>

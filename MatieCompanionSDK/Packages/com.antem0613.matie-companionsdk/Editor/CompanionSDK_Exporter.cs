@@ -1666,6 +1666,18 @@ public class CompanionSDK_Exporter : EditorWindow
         return true;
     }
 
+    /// <summary>
+    /// 行動の選び方を、ターゲットの CompanionAnimationSettings から読む（ビルド用のプレハブからは、マージのときに取り除いているため）。
+    /// 設定がなければ、enabled が false のもの（アプリの既定値を使う）
+    /// </summary>
+    private CompanionActionSettings ReadActionSettings()
+    {
+        var settings = _target != null ? _target.GetComponent<CompanionAnimationSettings>() : null;
+        if (settings == null || settings.actions == null) return new CompanionActionSettings();
+
+        return JsonUtility.FromJson<CompanionActionSettings>(JsonUtility.ToJson(settings.actions));
+    }
+
     /// <summary>アニメーションの問題を、利用者向けの文章にする（spec/sdk.md §3）。補足（英語）は後ろに付ける</summary>
     private static string DescribeAnimationIssue(CharacterPackageIssue issue)
     {
@@ -1741,6 +1753,7 @@ public class CompanionSDK_Exporter : EditorWindow
             ttsStyleId = m_TtsStyleField?.value ?? 0,
             agentServiceId = (_agentServiceValue ?? string.Empty).Trim(),
             wakeWords = BuildExportWakeWords(out _),
+            actions = ReadActionSettings(),
         };
 
         // 3. JSON として書き出し、TextAsset としてインポートする。
