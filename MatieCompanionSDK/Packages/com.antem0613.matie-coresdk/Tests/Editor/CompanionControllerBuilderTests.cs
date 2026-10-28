@@ -123,10 +123,14 @@ namespace Antem0613.MatieCoreSDK.Editor.Tests
             Assert.IsTrue(controller.parameters.Any(p => p.name == CompanionDefaultMotions.IdleIndex));
         }
 
-        AnimatorController CreateSourceController()
+        /// <summary>
+        /// A・B のどちらかを再生し、それぞれに終わりの状態（EndA・EndB）がある中身。withEndStates が false なら終わりの状態の印を付けない
+        /// </summary>
+        AnimatorController CreateSourceController(bool withEndStates = true)
         {
             var source = AnimatorController.CreateAnimatorControllerAtPath(Folder + "/Source.controller");
             source.AddParameter("MyParam", AnimatorControllerParameterType.Float);
+            source.AddParameter("MyIndex", AnimatorControllerParameterType.Int);
             source.AddParameter(CompanionAnimatorParameters.GroundAction, AnimatorControllerParameterType.Bool);
             source.AddParameter(CompanionAnimatorParameters.IsSpeaking, AnimatorControllerParameterType.Bool);
             var root = source.layers[0].stateMachine;
@@ -134,11 +138,20 @@ namespace Antem0613.MatieCoreSDK.Editor.Tests
             a.motion = Clip("ClipA");
             a.AddStateMachineBehaviour<SetCharacterYOffset>().yOffset = -0.3f;
             var b = root.AddState("B");
-            var end = root.AddState("End");
+            var endA = root.AddState("EndA");
+            var endB = root.AddState("EndB");
+            if (withEndStates)
+            {
+                endA.AddStateMachineBehaviour<CompanionEndState>();
+                endB.AddStateMachineBehaviour<CompanionEndState>();
+            }
             root.defaultState = a;
             var ab = a.AddTransition(b);
             ab.hasExitTime = true;
             ab.exitTime = 0.8f;
+            //作者が引いた終わりへの線（エディターで引いた線と同じく終了時間あり）
+            a.AddTransition(endA).hasExitTime = true;
+            b.AddTransition(endB).AddCondition(AnimatorConditionMode.Equals, 1, "MyIndex");
             root.AddAnyStateTransition(b);
             var nested = root.AddStateMachine("Nested");
             nested.AddState("C");
@@ -146,30 +159,42 @@ namespace Antem0613.MatieCoreSDK.Editor.Tests
         }
 
         [Test]
-        public void FromController_CopiesContentAndAddsLeaveTransitionsFirst()
+        public void FromController_CopiesContentAndLeavesThroughEachEndState()
         {
             var source = CreateSourceController();
             var settings = new CompanionControllerBuilder.Settings();
-            settings.Contents[CompanionAnimatorState.Sit] = CompanionStateContent.FromController(source, "End");
+            settings.Contents[CompanionAnimatorState.Sit] = CompanionStateContent.FromController(source);
             var result = CompanionControllerBuilder.Build(OutputPath, settings);
             var sit = Machine(result.Controller, CompanionAnimatorState.Sit);
 
-            var a = sit.states.Single(s => s.state.name == "A").state;
-            var end = sit.states.Single(s => s.state.name == "End").state;
+            AnimatorState State(string name) => sit.states.Single(s => s.state.name == name).state;
+            var a = State("A");
+            var b = State("B");
             Assert.AreEqual(a, sit.defaultState);
             Assert.AreEqual(-0.3f, a.behaviours.OfType<SetCharacterYOffset>().Single().yOffset);
 
-            //割り込み（掴まれ・落下）はすぐ Exit へ、行動が変わったら終わりの状態へ。作者の遷移は最後
+            //割り込み（掴まれ・落下）はすぐ Exit へ → 行動が変わったら作者が引いた終わりの状態へ → どれも合わなければ Exit へ → 作者のほかの遷移
             var transitions = a.transitions;
+            Assert.AreEqual(5, transitions.Length);
             Assert.IsTrue(transitions[0].isExit && HasCondition(transitions[0], CompanionAnimatorParameters.IsGrabbed, AnimatorConditionMode.If));
             Assert.IsTrue(transitions[1].isExit && HasCondition(transitions[1], CompanionAnimatorParameters.IsFalling, AnimatorConditionMode.If));
-            Assert.AreEqual(end, transitions[2].destinationState);
+            Assert.AreEqual(State("EndA"), transitions[2].destinationState);
             Assert.IsTrue(HasCondition(transitions[2], CompanionAnimatorParameters.GroundAction, AnimatorConditionMode.NotEqual));
-            Assert.AreEqual("B", transitions.Last().destinationState.name);
-            Assert.AreEqual(0.8f, transitions.Last().exitTime, 1e-4f);
+            Assert.IsFalse(transitions[2].hasExitTime);
+            Assert.IsTrue(transitions[3].isExit && HasCondition(transitions[3], CompanionAnimatorParameters.GroundAction, AnimatorConditionMode.NotEqual));
+            Assert.AreEqual(b, transitions[4].destinationState);
+            Assert.AreEqual(0.8f, transitions[4].exitTime, 1e-4f);
+
+            //作者の条件は残る（再生した動きに合う終わりへ）
+            var bToEnd = b.transitions.Single(t => t.destinationState == State("EndB"));
+            Assert.IsTrue(HasCondition(bToEnd, "MyIndex", AnimatorConditionMode.Equals));
+            Assert.IsTrue(HasCondition(bToEnd, CompanionAnimatorParameters.GroundAction, AnimatorConditionMode.NotEqual));
 
             //終わりの状態は、動きが終わったら抜ける
-            Assert.IsTrue(end.transitions.Any(t => t.isExit && t.hasExitTime && t.conditions.Length == 0));
+            foreach (var end in new[] { State("EndA"), State("EndB") })
+            {
+                Assert.IsTrue(end.transitions.Any(t => t.isExit && t.hasExitTime && t.conditions.Length == 0), end.name);
+            }
 
             //入れ子を抜けたら、この中身を抜ける
             var nested = sit.stateMachines.Single().stateMachine;
@@ -184,14 +209,38 @@ namespace Antem0613.MatieCoreSDK.Editor.Tests
         }
 
         [Test]
+        public void FromController_WithoutEndStates_LeavesToExit()
+        {
+            var settings = new CompanionControllerBuilder.Settings();
+            settings.Contents[CompanionAnimatorState.Sit] = CompanionStateContent.FromController(CreateSourceController(withEndStates: false));
+            var a = Machine(CompanionControllerBuilder.Build(OutputPath, settings).Controller, CompanionAnimatorState.Sit).defaultState;
+
+            //印のない状態への線は作者の遷移のまま（行動が変わる条件を足さない）
+            var toEndA = a.transitions.Single(t => t.destinationState != null && t.destinationState.name == "EndA");
+            Assert.AreEqual(0, toEndA.conditions.Length);
+            Assert.IsTrue(a.transitions.Any(t => t.isExit && HasCondition(t, CompanionAnimatorParameters.GroundAction, AnimatorConditionMode.NotEqual)));
+        }
+
+        [Test]
         public void FromController_LandingWithoutEndState_LeavesWhenFirstStateEnds()
         {
-            var source = CreateSourceController();
             var settings = new CompanionControllerBuilder.Settings();
-            settings.Contents[CompanionAnimatorState.Landing] = CompanionStateContent.FromController(source);
+            settings.Contents[CompanionAnimatorState.Landing] = CompanionStateContent.FromController(CreateSourceController(withEndStates: false));
             var landing = Machine(CompanionControllerBuilder.Build(OutputPath, settings).Controller, CompanionAnimatorState.Landing);
 
             Assert.IsTrue(landing.defaultState.transitions.Any(t => t.isExit && t.hasExitTime && t.conditions.Length == 0));
+        }
+
+        [Test]
+        public void FromController_LandingWithEndStates_KeepsAuthoredTransitions()
+        {
+            var settings = new CompanionControllerBuilder.Settings();
+            settings.Contents[CompanionAnimatorState.Landing] = CompanionStateContent.FromController(CreateSourceController());
+            var a = Machine(CompanionControllerBuilder.Build(OutputPath, settings).Controller, CompanionAnimatorState.Landing).defaultState;
+
+            //着地には行動が変わる条件がない。最初の状態は作者の線で終わりの状態へ進み、そこで動きが終わったら抜ける
+            Assert.IsFalse(a.transitions.Any(t => t.isExit && t.hasExitTime && t.conditions.Length == 0));
+            Assert.IsTrue(a.transitions.Single(t => t.destinationState != null && t.destinationState.name == "EndA").hasExitTime);
         }
 
         [Test]

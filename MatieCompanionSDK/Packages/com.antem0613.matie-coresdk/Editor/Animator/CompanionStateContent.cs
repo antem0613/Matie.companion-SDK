@@ -15,11 +15,11 @@ namespace Antem0613.MatieCoreSDK.Editor
 
         /// <summary>
         /// 作者のコントローラーのベースレイヤーの中身を差し込む。抜ける遷移は SDK が足す（spec/sdk.md §2.5）。
-        /// endStateName を指定すると、行動が変わったときはその状態を再生してから抜ける
+        /// <see cref="CompanionEndState"/> を付けた状態は終わりの状態になる。作者がそこへ引いた遷移は、行動が変わったときの遷移になる
         /// </summary>
-        public static CompanionStateContent FromController(AnimatorController source, string endStateName = null)
+        public static CompanionStateContent FromController(AnimatorController source)
         {
-            return new ControllerContent(source, endStateName);
+            return new ControllerContent(source);
         }
 
         /// <summary>machine（空のサブステートマシン）に中身を作り、既定の状態を設定する</summary>
@@ -227,12 +227,10 @@ namespace Antem0613.MatieCoreSDK.Editor
         sealed class ControllerContent : CompanionStateContent
         {
             readonly AnimatorController _source;
-            readonly string _endStateName;
 
-            public ControllerContent(AnimatorController source, string endStateName)
+            public ControllerContent(AnimatorController source)
             {
                 _source = source;
-                _endStateName = string.IsNullOrEmpty(endStateName) ? null : endStateName;
             }
 
             internal override void Build(CompanionControllerBuilder.Context context, AnimatorStateMachine machine)
@@ -253,31 +251,26 @@ namespace Antem0613.MatieCoreSDK.Editor
                 }
 
                 var copy = AnimatorStateMachineCopier.CopyInto(_source.layers[0].stateMachine, machine, context.Controller, context.Warn);
+                bool hasEndState = copy.States.Exists(IsEndState);
 
-                AnimatorState endState = null;
-                if (_endStateName != null)
-                {
-                    endState = copy.FindState(_endStateName);
-                    if (endState == null) context.Warn($"The end state '{_endStateName}' was not found. The content leaves without it.");
-                }
-
-                //SDK が足す遷移は、作者の遷移より先に評価させる（作者の終了時間の遷移と重なっても、抜けるのを遅らせない）
                 foreach (var state in copy.States)
                 {
-                    int authored = state.transitions.Length;
-                    if (state == endState)
+                    if (IsEndState(state))
                     {
-                        context.AddEndStateTransitions(endState);
+                        int authored = state.transitions.Length;
+                        context.AddEndStateTransitions(state);
+                        MoveAddedTransitionsFirst(state, authored);
                     } else
                     {
-                        context.AddLeaveTransitions(state, endState);
+                        AddLeaveTransitions(context, state);
                         //着地は動きが終わったら抜ける。終わりの状態がなければ、最初の状態が終わったら抜ける
-                        if (endState == null && context.Slot == CompanionAnimatorState.Landing && state == machine.defaultState)
+                        if (!hasEndState && context.Slot == CompanionAnimatorState.Landing && state == machine.defaultState)
                         {
+                            int authored = state.transitions.Length;
                             context.AddTransition(state, null, 0.9f);
+                            MoveAddedTransitionsFirst(state, authored);
                         }
                     }
-                    MoveAddedTransitionsFirst(state, authored);
                 }
 
                 //入れ子のサブステートマシンを抜けたら、この中身を抜ける（親の既定の状態に戻らないように）
@@ -285,6 +278,74 @@ namespace Antem0613.MatieCoreSDK.Editor
                 {
                     copy.ParentOf(nested).AddStateMachineExitTransition(nested);
                 }
+            }
+
+            static bool IsEndState(AnimatorState state)
+            {
+                return state != null && Array.Exists(state.behaviours, b => b is CompanionEndState);
+            }
+
+            /// <summary>
+            /// 抜ける遷移を足して、評価の順を「割り込み → 終わりの状態へ → Exit へ → 作者のほかの遷移」にする。
+            /// 作者が終わりの状態へ引いた遷移には、行動が変わった条件を足し、終了時間を外す（行動が変わったらすぐ終わりの動きへ移る。
+            /// 終了時間を待つ間に、後ろの Exit への遷移が先に通ってしまうため）。作者の条件はそのまま残す。
+            /// どの終わりの状態の条件も合わなければ Exit へ抜ける
+            /// </summary>
+            static void AddLeaveTransitions(CompanionControllerBuilder.Context context, AnimatorState state)
+            {
+                var actionChanged = context.ActionChangedConditions;
+                var toEnd = new List<AnimatorStateTransition>();
+                var others = new List<AnimatorStateTransition>();
+                foreach (var transition in state.transitions)
+                {
+                    //着地には行動が変わる条件がないので、終わりの状態への遷移も作者のほかの遷移と同じに扱う
+                    if (actionChanged.Length > 0 && IsEndState(transition.destinationState)) toEnd.Add(transition);
+                    else others.Add(transition);
+                }
+
+                var leaveToEnd = new List<AnimatorStateTransition>();
+                foreach (var transition in toEnd)
+                {
+                    //条件を足す前に複製する（どれか 1 つの条件で抜けるため、条件の組ごとに遷移を分ける）
+                    var leaves = new List<AnimatorStateTransition> { transition };
+                    for (int i = 1; i < actionChanged.Length; i++) leaves.Add(CloneTransition(state, transition));
+                    for (int i = 0; i < actionChanged.Length; i++)
+                    {
+                        var leave = leaves[i];
+                        leave.hasExitTime = false;
+                        CompanionControllerBuilder.Context.AddConditions(leave, actionChanged[i]);
+                        leaveToEnd.Add(leave);
+                    }
+                }
+
+                int before = state.transitions.Length;
+                context.AddLeaveTransitions(state, null);
+                var added = state.transitions;
+                int interruptCount = context.InterruptConditions.Length;
+
+                var ordered = new List<AnimatorStateTransition>();
+                for (int i = before; i < before + interruptCount; i++) ordered.Add(added[i]);
+                ordered.AddRange(leaveToEnd);
+                for (int i = before + interruptCount; i < added.Length; i++) ordered.Add(added[i]);
+                ordered.AddRange(others);
+                state.transitions = ordered.ToArray();
+            }
+
+            static AnimatorStateTransition CloneTransition(AnimatorState from, AnimatorStateTransition source)
+            {
+                var clone = from.AddTransition(source.destinationState);
+                clone.hasExitTime = source.hasExitTime;
+                clone.exitTime = source.exitTime;
+                clone.hasFixedDuration = source.hasFixedDuration;
+                clone.duration = source.duration;
+                clone.offset = source.offset;
+                clone.interruptionSource = source.interruptionSource;
+                clone.orderedInterruption = source.orderedInterruption;
+                clone.canTransitionToSelf = source.canTransitionToSelf;
+                clone.mute = source.mute;
+                clone.solo = source.solo;
+                foreach (var c in source.conditions) clone.AddCondition(c.mode, c.threshold, c.parameter);
+                return clone;
             }
 
             static void MoveAddedTransitionsFirst(AnimatorState state, int authoredCount)

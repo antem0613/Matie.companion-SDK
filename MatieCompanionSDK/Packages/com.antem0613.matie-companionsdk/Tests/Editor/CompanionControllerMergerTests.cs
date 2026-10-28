@@ -39,16 +39,19 @@ class CompanionControllerMergerTests
     public void Build_UsesTheControllerSetForTheState()
     {
         var source = AnimatorController.CreateAnimatorControllerAtPath(Folder + "/MySit.controller");
-        source.layers[0].stateMachine.AddState("MySitLoop");
-        source.layers[0].stateMachine.AddState("StandUp");
+        var loop = source.layers[0].stateMachine.AddState("MySitLoop");
+        var standUp = source.layers[0].stateMachine.AddState("StandUp");
+        standUp.AddStateMachineBehaviour<CompanionEndState>();
+        loop.AddTransition(standUp);
         var settings = _character.GetComponent<CompanionAnimationSettings>();
         settings.sit.controller = source;
-        settings.sit.endStateName = "StandUp";
 
         var result = CompanionControllerMerger.Build(settings, isHumanoid: true, OutputPath);
 
         var sit = Machine(result.Controller, CompanionAnimatorState.Sit);
         CollectionAssert.AreEquivalent(new[] { "MySitLoop", "StandUp" }, sit.states.Select(s => s.state.name));
+        var leave = sit.defaultState.transitions.Single(t => t.destinationState != null && t.destinationState.name == "StandUp");
+        Assert.IsTrue(leave.conditions.Any(c => c.parameter == CompanionAnimatorParameters.GroundAction));
         //指定しなかった待機は既定の中身（Hub がある）
         Assert.IsTrue(Machine(result.Controller, CompanionAnimatorState.Idle).states.Any(s => s.state.name == "Hub"));
     }

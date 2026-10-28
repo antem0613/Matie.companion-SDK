@@ -17,11 +17,9 @@ public class CompanionAnimationSettings : MonoBehaviour
     [System.Serializable]
     public class StateContent
     {
-        [Tooltip("中身にする AnimatorController。ベースレイヤーの中身全体を差し込む。空なら既定の中身")]
+        [Tooltip("中身にする AnimatorController。ベースレイヤーの中身全体を差し込む。空なら既定の中身。" +
+                 "行動が変わったときに見せる動き（立ち上がるなど）は、その状態に CompanionEndState を付けて、そこへ遷移を引く")]
         public RuntimeAnimatorController controller;
-
-        [Tooltip("行動が変わったときに、この状態の動き（立ち上がるなど）を再生してから抜ける。空なら、すぐ抜ける")]
-        public string endStateName = "";
 
         public bool IsSet => controller != null;
     }

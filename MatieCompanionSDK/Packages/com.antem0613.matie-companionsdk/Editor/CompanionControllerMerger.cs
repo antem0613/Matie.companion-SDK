@@ -38,7 +38,7 @@ public static class CompanionControllerMerger
 
                 if (content.controller is AnimatorController controller)
                 {
-                    builderSettings.Contents[slot] = CompanionStateContent.FromController(controller, content.endStateName);
+                    builderSettings.Contents[slot] = CompanionStateContent.FromController(controller);
                 } else
                 {
                     warnings.Add($"[{slot}] '{content.controller.name}' is not an AnimatorController (an override controller is not supported). The default content is used.");
