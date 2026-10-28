@@ -64,6 +64,9 @@ namespace Antem0613.MatieCompanionSDK.Emulator
         [SerializeField] float windowSizeRatio = 0.5f;
         [SerializeField] float cameraDistance = 10f;
         [SerializeField] float dragThreshold = 5f;
+        //カリングの判定に使う範囲を、写る範囲のこの倍にする。拡大して写る範囲からはみ出すと、
+        //SkinnedMeshRenderer（髪・服など）の Bounds の判定がずれて、メッシュが丸ごと描かれなくなるため
+        [SerializeField] float cullingAreaMultiplier = 3f;
 
         //アプリの walkBlockFrame（エミュレーターでは移動が妨げられないので使わない）
         const float OpaqueAlpha = 0.1f;
@@ -279,7 +282,21 @@ namespace Antem0613.MatieCompanionSDK.Emulator
                 _renderTexture.Create();
                 _camera.targetTexture = _renderTexture;
                 _windowElement.style.backgroundImage = Background.FromRenderTexture(_renderTexture);
+                ExpandCullingArea();
             }
+        }
+
+        /// <summary>
+        /// カリングの判定を、写る範囲より広くする（描く範囲は変えない）。カメラは動かないので、描く先を作り直したときだけ設定する
+        /// </summary>
+        void ExpandCullingArea()
+        {
+            _camera.ResetCullingMatrix();
+            var projection = _camera.projectionMatrix;
+            float shrink = 1f / Mathf.Max(1f, cullingAreaMultiplier);
+            projection.m00 *= shrink;
+            projection.m11 *= shrink;
+            _camera.cullingMatrix = projection * _camera.worldToCameraMatrix;
         }
 
         void InitializeStartupState()
