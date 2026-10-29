@@ -68,6 +68,9 @@ public class CompanionDescripter : MonoBehaviour
     /// <summary>音声でキャラクターを呼び出す起動ワード（言語ごと）。空の場合は呼び名から生成される。</summary>
     [SerializeField] private System.Collections.Generic.List<Antem0613.MatieCoreSDK.WakeWord> wakeWords = new System.Collections.Generic.List<Antem0613.MatieCoreSDK.WakeWord>();
 
+    /// <summary>出現したときのあいさつの候補。アプリがランダムに 1 つ選んで話す。空の場合はアプリの既定のあいさつになる。</summary>
+    [SerializeField] private System.Collections.Generic.List<string> greetings = new System.Collections.Generic.List<string>();
+
     /// <summary>
     /// キャラクターの表示名。未設定の場合は GameObject 名を返す。
     /// </summary>

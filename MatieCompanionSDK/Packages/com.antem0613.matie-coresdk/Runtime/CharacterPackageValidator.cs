@@ -53,6 +53,8 @@ namespace Antem0613.MatieCoreSDK
         public const string WarnParameterTypeConflict = "SDK-WARN-013";
         public const string WarnEmptyController = "SDK-WARN-014";
         public const string WarnLayerDeadEnd = "SDK-WARN-015";
+
+        public const string WarnNoGreetings = "SDK-WARN-016";
     }
 
     /// <summary>検証で見つかった問題 1 件。</summary>

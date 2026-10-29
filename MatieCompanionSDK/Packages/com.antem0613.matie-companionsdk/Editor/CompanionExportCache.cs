@@ -27,6 +27,7 @@ public static class CompanionExportCache
         public int ttsStyleId = 0;
         public string agentServiceId = "";
         public List<WakeWord> wakeWords = new List<WakeWord>();
+        public List<string> greetings = new List<string>();
         /// <summary>出力したターゲットの名前（一覧の表示用）。</summary>
         public string targetName = "";
         /// <summary>出力した日時（UTC、ISO 8601）。</summary>

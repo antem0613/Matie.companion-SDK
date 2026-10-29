@@ -56,6 +56,7 @@ public class CompanionSDK_Exporter : EditorWindow
     private VisualElement m_WakeWordList;
     private Button m_AddWakeWordButton;
     private TextField m_PersonalityField;
+    private TextField m_GreetingsField;
     private DropdownField m_TtsServiceField;
     private TextField m_TtsSpeakerField;
     private IntegerField m_TtsStyleField;
@@ -86,6 +87,8 @@ public class CompanionSDK_Exporter : EditorWindow
     [SerializeField] private string _callNameValue = string.Empty;
     [SerializeField] private List<WakeWord> _wakeWords = new List<WakeWord>();
     [SerializeField] private string _personalityValue = string.Empty;
+    // 出現時のあいさつ（1 行に 1 つ）
+    [SerializeField] private string _greetingsValue = string.Empty;
     // エンジンはアプリのサービスの設定で決まるため入力欄はない。読み込んだ値をそのまま書き戻す
     [SerializeField] private CompanionDescripter.TtsEngine _ttsEngineValue = CompanionDescripter.TtsEngine.Coeiroink;
     [SerializeField] private string _ttsServiceValue = string.Empty;
@@ -141,6 +144,7 @@ public class CompanionSDK_Exporter : EditorWindow
         m_WakeWordList = root.Q<VisualElement>("wake-word-list");
         m_AddWakeWordButton = root.Q<Button>("add-wake-word-button");
         m_PersonalityField = root.Q<TextField>("personality-field");
+        m_GreetingsField = root.Q<TextField>("greetings-field");
         m_TtsServiceField = root.Q<DropdownField>("tts-service-field");
         m_TtsSpeakerField = root.Q<TextField>("tts-speaker-field");
         m_TtsStyleField = root.Q<IntegerField>("tts-style-field");
@@ -161,6 +165,7 @@ public class CompanionSDK_Exporter : EditorWindow
         if (m_CallNameField != null) m_CallNameField.RegisterValueChangedCallback(evt => { _callNameValue = evt.newValue; Validate(); });
         if (m_AddWakeWordButton != null) m_AddWakeWordButton.clicked += OnAddWakeWordClicked;
         if (m_PersonalityField != null) m_PersonalityField.RegisterValueChangedCallback(evt => { _personalityValue = evt.newValue; Validate(); });
+        if (m_GreetingsField != null) m_GreetingsField.RegisterValueChangedCallback(evt => { _greetingsValue = evt.newValue; Validate(); });
         if (m_TtsServiceField != null) m_TtsServiceField.RegisterValueChangedCallback(_ => { _ttsServiceValue = SelectedServiceId(m_TtsServiceField, _ttsServiceIds); Validate(); });
         if (m_TtsSpeakerField != null) m_TtsSpeakerField.RegisterValueChangedCallback(evt => { _ttsSpeakerValue = evt.newValue; Validate(); });
         if (m_TtsStyleField != null) m_TtsStyleField.RegisterValueChangedCallback(evt => _ttsStyleValue = evt.newValue);
@@ -331,6 +336,7 @@ public class CompanionSDK_Exporter : EditorWindow
         _nameValue = entry.characterName ?? string.Empty;
         _callNameValue = entry.callName ?? string.Empty;
         _personalityValue = entry.personalityPrompt ?? string.Empty;
+        _greetingsValue = JoinGreetings(entry.greetings);
         _ttsServiceValue = entry.ttsServiceId ?? string.Empty;
         _ttsSpeakerValue = entry.ttsSpeakerId ?? string.Empty;
         _ttsStyleValue = entry.ttsStyleId;
@@ -362,6 +368,7 @@ public class CompanionSDK_Exporter : EditorWindow
             ttsStyleId = _ttsStyleValue,
             agentServiceId = _agentServiceValue ?? string.Empty,
             wakeWords = _wakeWords.FindAll(w => w != null).ConvertAll(w => new WakeWord(w.language, w.phrase)),
+            greetings = ParseGreetings(m_GreetingsField?.value ?? _greetingsValue),
             targetName = _target != null ? _target.name : string.Empty,
             exportedAtUtc = DateTime.UtcNow.ToString("o"),
         };
@@ -409,6 +416,18 @@ public class CompanionSDK_Exporter : EditorWindow
         _callNameValue = so.FindProperty("callName")?.stringValue ?? string.Empty;
         _personalityValue = so.FindProperty("personalityPrompt")?.stringValue ?? string.Empty;
 
+        var greetings = new List<string>();
+        var greetingsProp = so.FindProperty("greetings");
+        if (greetingsProp != null && greetingsProp.isArray)
+        {
+            for (int i = 0; i < greetingsProp.arraySize; i++)
+            {
+                greetings.Add(greetingsProp.GetArrayElementAtIndex(i).stringValue);
+            }
+        }
+
+        _greetingsValue = JoinGreetings(greetings);
+
         _wakeWords = new List<WakeWord>();
         var wakeWordsProp = so.FindProperty("wakeWords");
         if (wakeWordsProp != null && wakeWordsProp.isArray)
@@ -453,6 +472,7 @@ public class CompanionSDK_Exporter : EditorWindow
         _callNameValue = string.Empty;
         _wakeWords = new List<WakeWord>();
         _personalityValue = string.Empty;
+        _greetingsValue = string.Empty;
         _ttsEngineValue = CompanionDescripter.TtsEngine.Coeiroink;
         _ttsServiceValue = string.Empty;
         _ttsSpeakerValue = string.Empty;
@@ -473,6 +493,7 @@ public class CompanionSDK_Exporter : EditorWindow
         m_CallNameField?.SetValueWithoutNotify(_callNameValue);
         RebuildWakeWordList();
         m_PersonalityField?.SetValueWithoutNotify(_personalityValue);
+        m_GreetingsField?.SetValueWithoutNotify(_greetingsValue);
         ShowServiceChoices(m_TtsServiceField, _ttsServiceIds, DesktopAgentAppData.RoleTts, _ttsServiceValue);
         m_TtsSpeakerField?.SetValueWithoutNotify(_ttsSpeakerValue);
         m_TtsStyleField?.SetValueWithoutNotify(_ttsStyleValue);
@@ -503,6 +524,28 @@ public class CompanionSDK_Exporter : EditorWindow
     {
         if (m_PortraitImage == null) return;
         m_PortraitImage.image = _portraitTexture;
+    }
+
+    // ─── Greetings ─────────────────────────────────────────────────────────────
+
+    /// <summary>あいさつの入力（1 行に 1 つ）を一覧にする。前後の空白を除き、空の行と重複を飛ばす。</summary>
+    private static List<string> ParseGreetings(string text)
+    {
+        var result = new List<string>();
+        if (string.IsNullOrEmpty(text)) return result;
+
+        foreach (string line in text.Split('\n'))
+        {
+            string greeting = line.Trim();
+            if (greeting.Length > 0 && !result.Contains(greeting)) result.Add(greeting);
+        }
+
+        return result;
+    }
+
+    private static string JoinGreetings(List<string> greetings)
+    {
+        return greetings == null ? string.Empty : string.Join("\n", greetings.FindAll(g => !string.IsNullOrWhiteSpace(g)));
     }
 
     // ─── Wake words ────────────────────────────────────────────────────────────
@@ -984,6 +1027,9 @@ public class CompanionSDK_Exporter : EditorWindow
 
             if (string.IsNullOrWhiteSpace(m_PersonalityField?.value))
                 errors.Add(new ErrorContent($"[{CharacterPackageErrorCodes.WarnNoPersonality}] 性格設定プロンプトが未入力です", ErrorLevel.Warning));
+
+            if (ParseGreetings(m_GreetingsField?.value ?? _greetingsValue).Count == 0)
+                errors.Add(new ErrorContent($"[{CharacterPackageErrorCodes.WarnNoGreetings}] 出現時のあいさつが未入力です（アプリの既定のあいさつを使います）", ErrorLevel.Warning));
 
             if (_portraitTexture == null)
                 errors.Add(new ErrorContent($"[{CharacterPackageErrorCodes.WarnNoPortrait}] ポートレート画像が未設定です", ErrorLevel.Warning));
@@ -1755,6 +1801,7 @@ public class CompanionSDK_Exporter : EditorWindow
             agentServiceId = (_agentServiceValue ?? string.Empty).Trim(),
             wakeWords = BuildExportWakeWords(out _),
             actions = ReadActionSettings(),
+            greetings = ParseGreetings(m_GreetingsField?.value ?? _greetingsValue),
         };
 
         // 3. JSON として書き出し、TextAsset としてインポートする。
@@ -1912,6 +1959,17 @@ public class CompanionSDK_Exporter : EditorWindow
         tts.FindPropertyRelative("speakerId").stringValue = _ttsSpeakerValue ?? string.Empty;
         tts.FindPropertyRelative("styleId").intValue = _ttsStyleValue;
         so.FindProperty("agentServiceId").stringValue = (_agentServiceValue ?? string.Empty).Trim();
+
+        var greetingsProp = so.FindProperty("greetings");
+        if (greetingsProp != null)
+        {
+            var greetings = ParseGreetings(m_GreetingsField?.value ?? _greetingsValue);
+            greetingsProp.arraySize = greetings.Count;
+            for (int i = 0; i < greetings.Count; i++)
+            {
+                greetingsProp.GetArrayElementAtIndex(i).stringValue = greetings[i];
+            }
+        }
 
         var wakeWords = so.FindProperty("wakeWords");
         var entered = _wakeWords.FindAll(w => w != null);
