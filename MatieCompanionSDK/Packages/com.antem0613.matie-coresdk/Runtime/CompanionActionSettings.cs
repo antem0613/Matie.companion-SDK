@@ -36,12 +36,12 @@ namespace Antem0613.MatieCoreSDK
         public bool enabled;
 
         /// <summary>待機（幅は続ける秒数）</summary>
-        public ActionRange idle = new ActionRange(1f, 1.5f, 3.5f);
+        public ActionRange idle = new ActionRange(1f, 60f, 300f);
 
         /// <summary>座り（幅は続ける秒数）</summary>
-        public ActionRange sit = new ActionRange(1f, 2f, 4.5f);
+        public ActionRange sit = new ActionRange(1f, 60f, 300f);
 
         /// <summary>歩き（幅は歩く距離。画面のピクセル）</summary>
-        public ActionRange walk = new ActionRange(1f, 120f, 520f);
+        public ActionRange walk = new ActionRange(1f, 200f, 520f);
     }
 }
