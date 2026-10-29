@@ -17,11 +17,10 @@ namespace Antem0613.MatieCoreSDK.Editor
         public static readonly string[] Idles =
         {
             "KA_Idle01_breathing", "KA_Idle02_LookLeftAndRight", "KA_Idle03_LookAtHands", "KA_Idle04_LookAtFeet",
-            "KA_Idle05_Stretch", "KA_Idle06_JumpAround", "KA_Idle08_ComeUpWithAnIdea", "KA_Idle09_Waiting",
+            "KA_Idle05_Stretch", "KA_Idle09_Waiting",
             "KA_Idle11_LookingBack", "KA_Idle12_LeaningForward", "KA_Idle16_WaveHands", "KA_Idle20_TriplePose",
             "KA_Idle30_Stretch2", "KA_Idle32_LeanAgainst", "KA_Idle40_CrossLegs", "KA_Idle43_HandOnHip",
-            "KA_Idle45_WaveHandSlightly", "KA_Idle70_ChangeClothes", "KA_Idle71_CatPose", "KA_Idle72_LeanForward",
-            "KA_Idle73_IdolPose", "KA_Idle74_Cheer", "KA_Idle77_ChangeClothes2",
+            "KA_Idle45_WaveHandSlightly", "KA_Idle72_LeanForward",
         };
 
         public const string Walk = "KA_Walk01";
@@ -51,11 +50,6 @@ namespace Antem0613.MatieCoreSDK.Editor
             {
                 Name = "Sit", Weight = 1f, EnterClip = "KA_Sit_Start", HubClip = "KA_Sit_LookingAround", ExitClip = "KA_Sit_End",
                 Motions = new[] { "KA_Sit_CrossLegged", "KA_Sit_CrossLegs", "KA_Sit_FeelListless", "KA_Sit_LookAtToes", "KA_Sit_SwingingLegs", "KA_Sit_WithBothLegsUp" },
-            },
-            new SitStyle
-            {
-                Name = "Sleep", Weight = 1f, EnterClip = "KA_Sleep_Start", HubClip = "KA_Sleep_BendOneKnee", ExitClip = "KA_Sleep_End", YOffset = -0.45f,
-                Motions = new[] { "KA_Sleep_BendOneKnee", "KA_Sleep_CurlUpSideways", "KA_Sleep_FaceDown", "KA_Sleep_Sit-Up", "KA_Sleep_Stretch", "KA_Sleep_TurnToTheSide" },
             },
             new SitStyle { Name = "SitChair", Weight = 1f / 3f, EnterClip = "KA_Idle10_Sit_Start", HubClip = "KA_Idle10_Sit_Loop", ExitClip = "KA_Idle10_Sit_End", YOffset = -0.07f },
             new SitStyle { Name = "SitFloor", Weight = 1f / 3f, EnterClip = "KA_Idle46_SitFloor_Start", HubClip = "KA_Idle46_SitFloor_Loop", ExitClip = "KA_Idle46_SitFloor_End", YOffset = -0.07f },
