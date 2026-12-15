@@ -2,7 +2,8 @@
     "name": "Antem0613.MatieCoreSDK.Editor.Tests",
     "references": [
         "Antem0613.MatieCoreSDK.Editor",
-        "Antem0613.MatieCoreSDK"
+        "Antem0613.MatieCoreSDK",
+        "Antem0613.MatieCoreSDK.Tests"
     ],
     "optionalUnityReferences": [
         "TestAssemblies"
