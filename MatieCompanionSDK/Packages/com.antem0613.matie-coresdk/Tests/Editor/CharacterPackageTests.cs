@@ -121,7 +121,7 @@ namespace Antem0613.MatieCoreSDK.Editor.Tests
             manifest.desktopAgentCompatibility = ">=2.0.0";
             manifest.unityVersion = "6000.4.1f1";
             manifest.coreSdkVersion = "0.2.0";
-            manifest.defaultControllerVersion = "1";
+            manifest.defaultControllerVersion = "0"; //版 1 より前の既定のコントローラーで書き出したもの
             var issues = new List<CharacterPackageIssue>();
             CharacterPackageValidator.CheckCompatibility(manifest, Host(), issues);
 

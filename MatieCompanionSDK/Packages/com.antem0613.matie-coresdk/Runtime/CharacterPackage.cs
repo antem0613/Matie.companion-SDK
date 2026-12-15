@@ -7,7 +7,7 @@ namespace Antem0613.MatieCoreSDK
     public static class CoreSdkInfo
     {
         public const string PackageName = "com.antem0613.matie-coresdk";
-        public const string Version = "0.4.0";
+        public const string Version = "0.4.1";
     }
 
     /// <summary>
@@ -28,10 +28,11 @@ namespace Antem0613.MatieCoreSDK
         public const string BuildTarget = "StandaloneWindows64";
 
         /// <summary>
-        /// 既定のコントローラーの版。マージ（フェーズ 6）ができるまでは仮の値 "0"。
-        /// パッケージの値とアプリの値が違えば読み込まない。
+        /// 既定のコントローラーの版。パッケージの値とアプリの値が違えば読み込まない（SDK-COMPAT-004。再エクスポートを促す）。
+        /// 既定のコントローラーの構造（状態・パラメーター・トリガー）か既定の中身（CompanionDefaultMotions）を変えたら上げる。
+        /// 1: 自作の既定の動き（KAWAII ANIMATIONS を使わない。2026-12-15）
         /// </summary>
-        public const string DefaultControllerVersion = "0";
+        public const string DefaultControllerVersion = "1";
 
         /// <summary>この版の SDK が出力するパッケージを読み込める DesktopAgent の版の範囲（<see cref="VersionRange"/>）。</summary>
         public const string DesktopAgentCompatibility = ">=1.0.0 <2.0.0";
