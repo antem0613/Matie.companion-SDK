@@ -1,0 +1,12 @@
+{
+    "name": "Antem0613.MatieCompanionSDK.Emulator",
+    "references": [
+        "Antem0613.MatieCoreSDK",
+        "Antem0613.MatieCompanionSDK"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "defineConstraints": [
+        "UNITY_EDITOR"
+    ]
+}

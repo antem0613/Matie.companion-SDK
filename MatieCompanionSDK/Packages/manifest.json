@@ -1,11 +1,16 @@
 {
   "dependencies": {
     "com.hecomi.ulipsync": "https://github.com/hecomi/uLipSync.git#ece3272762f2148dd8d3e658ec04fcbd79d4d97e",
+    "com.unity.burst": "1.8.30",
+    "com.unity.cinemachine": "3.1.7",
+    "com.unity.collections": "6.5.0",
     "com.unity.ide.rider": "3.0.40",
     "com.unity.ide.visualstudio": "2.0.26",
     "com.unity.inputsystem": "1.20.0",
     "com.unity.render-pipelines.universal": "17.5.0",
+    "com.unity.splines": "2.9.0",
     "com.unity.test-framework": "1.7.0",
+    "com.unity.ugui": "2.5.0",
     "com.vrmc.gltf": "https://github.com/vrm-c/UniVRM.git?path=/Packages/UniGLTF#v0.131.2",
     "com.vrmc.vrm": "https://github.com/vrm-c/UniVRM.git?path=/Packages/VRM10#v0.131.2",
     "jp.lilxyzw.liltoon": "https://github.com/lilxyzw/lilToon.git?path=Assets/lilToon#2.3.4",

@@ -37,6 +37,24 @@ namespace Antem0613.MatieCoreSDK
         public const string WarnNoCallName = "SDK-WARN-003";
         public const string WarnNoPersonality = "SDK-WARN-004";
         public const string WarnAgentUnset = "SDK-WARN-005";
+
+        // アニメーション（エクスポート時のマージ。spec/sdk.md §2.5）
+        public const string AnimReservedParameterType = "SDK-ANIM-001";
+        public const string AnimUnsupportedBehaviour = "SDK-ANIM-002";
+        public const string AnimOverrideController = "SDK-ANIM-003";
+
+        public const string WarnAnyStateRemoved = "SDK-WARN-006";
+        public const string WarnTransitionDropped = "SDK-WARN-007";
+        public const string WarnWalkTagReplaced = "SDK-WARN-008";
+        public const string WarnDefaultClipMissing = "SDK-WARN-009";
+        public const string WarnGenericStateNoMotion = "SDK-WARN-010";
+        public const string WarnExpressionMovesBones = "SDK-WARN-011";
+        public const string WarnAnimatorControllerReplaced = "SDK-WARN-012";
+        public const string WarnParameterTypeConflict = "SDK-WARN-013";
+        public const string WarnEmptyController = "SDK-WARN-014";
+        public const string WarnLayerDeadEnd = "SDK-WARN-015";
+
+        public const string WarnNoGreetings = "SDK-WARN-016";
     }
 
     /// <summary>検証で見つかった問題 1 件。</summary>

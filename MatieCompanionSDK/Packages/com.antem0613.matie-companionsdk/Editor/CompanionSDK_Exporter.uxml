@@ -26,6 +26,7 @@
             </ui:VisualElement>
             <ui:VisualElement style="flex-grow: 1; padding-top: 0; padding-right: 10px; padding-bottom: 10px; padding-left: 10px;">
                 <ui:TextField label="性格設定プロンプト" placeholder-text="キャラクターの性格・口調などを記述" name="personality-field" multiline="true" style="height: 120px; white-space: normal;"/>
+                <ui:TextField label="出現時のあいさつ" placeholder-text="1 行に 1 つ。アプリがランダムに選んで話す（未入力ならアプリの既定）" name="greetings-field" multiline="true" tooltip="キャラクターが現れたときに話す言葉の候補を 1 行に 1 つ書きます。アプリは直前と違うものをランダムに選びます" style="height: 80px; white-space: normal; margin-top: 6px;"/>
                 <ui:Label text="サービスの既定値" tooltip="DesktopAgent に登録済みのサービスから選びます。アプリの設定でキャラクターごとに変えた場合は、そちらが優先されます" style="-unity-font-style: bold; margin-top: 10px; margin-bottom: 4px;"/>
                 <ui:DropdownField label="TTS" name="tts-service-field" style="height: 22px;"/>
                 <ui:TextField label="話者ID (speakerId)" placeholder-text="例: coeiroink speaker uuid" name="tts-speaker-field" style="height: 22px;"/>

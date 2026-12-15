@@ -2,7 +2,9 @@
     "name": "Antem0613.MatieCompanionSDK.Editor",
     "references": [
         "Antem0613.MatieCompanionSDK",
-        "Antem0613.MatieCoreSDK"
+        "Antem0613.MatieCoreSDK",
+        "Antem0613.MatieCoreSDK.Editor",
+        "Antem0613.MatieCompanionSDK.Emulator"
     ],
     "includePlatforms": [
         "Editor"

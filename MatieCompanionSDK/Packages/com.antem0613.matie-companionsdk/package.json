@@ -1,7 +1,7 @@
 {
   "name": "com.antem0613.matie-companionsdk",
   "displayName": "Matie-CompanionSDK",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "unity": "6000.5",
   "unityRelease": "9f1",
   "description": "DesktopAgent のキャラクターを作成し、キャラクターのパッケージ（.cmpn）として出力するエディター拡張（メニュー Matie.companion > Matie-CompanionSDK）。",

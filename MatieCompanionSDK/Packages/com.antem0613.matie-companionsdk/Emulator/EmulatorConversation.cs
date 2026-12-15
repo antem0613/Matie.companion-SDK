@@ -1,0 +1,293 @@
+using UnityEngine;
+using UnityEngine.UIElements;
+
+namespace Antem0613.MatieCompanionSDK.Emulator
+{
+    /// <summary>
+    /// 会話の模倣（手順書 E-4）。入力欄に入れたテキストを、キャラクターが吹き出しでそのまま返す（オウム返し）。音声は出さない。
+    /// 流れはアプリと同じ: 話しかけた（OnTalkedTo）→ 考え中の吹き出し（IsThinking）→ 発話の吹き出し（IsSpeaking）→ 話し終えてから hideDelaySeconds 秒で消す。
+    /// 吹き出しの置き方は、アプリの CharacterSpeechBubbleUI と同じ計算をキャラクターのウィンドウの中のピクセルで行う（docs/sdk-emulator.md）
+    /// </summary>
+    sealed class EmulatorConversation
+    {
+        //アプリの値（TTSManager・CharacterSpeechBubbleUI・吹き出しのプレハブ。Character.unity）
+        const string ThinkingText = "…";
+        const string PlaceholderText = "話しかける";
+        const float HideDelaySeconds = 3f;
+        const float LayoutIntervalSeconds = 0.2f;
+        const float HorizontalScreenMargin = 12f;
+        const float EdgeSwitchHysteresis = 36f;
+        const float AnchorSize = 100f;
+        const float FontSize = 15f;
+        const float MaxTextWidth = 150f;
+
+        //エミュレーターだけの値（アプリでは LLM の応答と音声の長さで決まる）
+        const float ThinkingSeconds = 1.0f;
+        const float SpeakingSecondsPerChar = 0.12f;
+        const float MinSpeakingSeconds = 1.0f;
+
+        enum Phase { None, Thinking, Speaking, Lingering }
+
+        readonly EmulatorCharacter _character;
+        readonly VisualElement _bubbleLayer;
+        readonly Bubble _thinking;
+        readonly Bubble _speech;
+        readonly TextField _input;
+
+        Phase _phase;
+        float _phaseEndTime;
+        string _pendingText;
+        float _nextLayoutTime;
+        //アプリの _lastResolvedHorizontalEdge（既定は Left）
+        bool _preferRight;
+
+        public EmulatorConversation(EmulatorDesktop desktop, EmulatorCharacter character, VisualElement bubbleLayer)
+        {
+            _character = character;
+            _bubbleLayer = bubbleLayer;
+            _thinking = new Bubble(new Color(0.96f, 0.97f, 1f), dashed: true);
+            _speech = new Bubble(Color.white, dashed: false);
+            _bubbleLayer.Add(_thinking.Root);
+            _bubbleLayer.Add(_speech.Root);
+
+            _input = BuildInput(desktop);
+        }
+
+        TextField BuildInput(EmulatorDesktop desktop)
+        {
+            var bar = new VisualElement { name = "emulator-talk" };
+            bar.style.position = Position.Absolute;
+            //画面の横いっぱいの帯を、タスクバーから少し離して置く
+            bar.style.left = 0;
+            bar.style.right = 0;
+            bar.style.bottom = EmulatorDesktop.TaskbarHeight + 16;
+            bar.style.flexDirection = FlexDirection.Row;
+            bar.style.alignItems = Align.Center;
+            //アプリの入力欄と同じく、半透明の黒の帯に白い文字
+            bar.style.backgroundColor = new Color(0f, 0f, 0f, 0.6f);
+            bar.style.paddingLeft = 10;
+            bar.style.paddingRight = 6;
+            bar.style.paddingTop = 10;
+            bar.style.paddingBottom = 10;
+
+            var input = new TextField { name = "emulator-talk-input" };
+            input.style.flexGrow = 1;
+            input.style.marginRight = 6;
+            //テーマがなくても見えるよう、入力の部分に直接スタイルを付ける
+            var box = input.Q(className: TextField.inputUssClassName);
+            if (box != null)
+            {
+                box.style.backgroundColor = Color.clear;
+                box.style.color = Color.white;
+                box.style.paddingLeft = 4;
+                box.style.paddingRight = 4;
+                box.style.paddingTop = 3;
+                box.style.paddingBottom = 3;
+                box.style.minHeight = 36;
+                box.style.fontSize = 18;
+                EmulatorStyles.Border(box, Color.clear, 0f);
+
+                //プレースホルダー。TextField のプレースホルダーは色をテーマで付けるので、自前の文字を重ねる。
+                //変換中の文字と重ならないよう、空でもフォーカスがある間は隠す
+                var placeholder = new Label(PlaceholderText) { pickingMode = PickingMode.Ignore };
+                placeholder.style.position = Position.Absolute;
+                placeholder.style.left = 6;
+                placeholder.style.top = 0;
+                placeholder.style.bottom = 0;
+                placeholder.style.unityTextAlign = TextAnchor.MiddleLeft;
+                placeholder.style.color = new Color(1f, 1f, 1f, 0.5f);
+                placeholder.style.fontSize = 18;
+                box.Add(placeholder);
+
+                bool focused = false;
+                void Refresh() => placeholder.style.display = !focused && string.IsNullOrEmpty(input.value) ? DisplayStyle.Flex : DisplayStyle.None;
+                input.RegisterCallback<FocusInEvent>(_ => { focused = true; Refresh(); });
+                input.RegisterCallback<FocusOutEvent>(_ => { focused = false; Refresh(); });
+                input.RegisterValueChangedCallback(_ => Refresh());
+            }
+            input.textSelection.cursorColor = Color.white;
+            input.textSelection.selectionColor = new Color(1f, 1f, 1f, 0.35f);
+            input.RegisterCallback<KeyDownEvent>(e =>
+            {
+                if (e.keyCode != KeyCode.Return && e.keyCode != KeyCode.KeypadEnter) return;
+                Submit();
+                e.StopPropagation();
+            }, TrickleDown.TrickleDown);
+            bar.Add(input);
+
+            bar.Add(EmulatorStyles.Button("送る", Submit, new Color(1f, 1f, 1f, 0.15f), Color.white));
+            desktop.Root.Add(bar);
+            return input;
+        }
+
+        void Submit()
+        {
+            string text = _input.value;
+            if (string.IsNullOrWhiteSpace(text)) return;
+
+            _input.value = string.Empty;
+            Talk(text.Trim());
+        }
+
+        /// <summary>話しかける。話している途中なら、アプリと同じく前の発話を止めて新しい応答に移る</summary>
+        public void Talk(string text)
+        {
+            _character.FireTrigger(Antem0613.MatieCoreSDK.CompanionAnimatorParameters.OnTalkedTo);
+            if (_phase == Phase.Speaking) _character.SetSpeaking(false);
+            _speech.Hide();
+
+            _pendingText = text;
+            _phase = Phase.Thinking;
+            _phaseEndTime = Time.time + ThinkingSeconds;
+            _character.SetThinking(true);
+            _thinking.Show(ThinkingText);
+            _nextLayoutTime = 0f;
+        }
+
+        public void Update()
+        {
+            switch (_phase)
+            {
+                case Phase.Thinking when Time.time >= _phaseEndTime:
+                    //話し始めたら考え中は終わり（アプリの TTSManager.Speak）
+                    _character.SetThinking(false);
+                    _thinking.Hide();
+                    _speech.Show(_pendingText);
+                    _character.SetSpeaking(true);
+                    _phase = Phase.Speaking;
+                    _phaseEndTime = Time.time + Mathf.Max(MinSpeakingSeconds, _pendingText.Length * SpeakingSecondsPerChar);
+                    _nextLayoutTime = 0f;
+                    break;
+                case Phase.Speaking when Time.time >= _phaseEndTime:
+                    //吹き出しは、話し終えてから数えて消す
+                    _character.SetSpeaking(false);
+                    _phase = Phase.Lingering;
+                    _phaseEndTime = Time.time + HideDelaySeconds;
+                    break;
+                case Phase.Lingering when Time.time >= _phaseEndTime:
+                    _speech.Hide();
+                    _phase = Phase.None;
+                    break;
+            }
+
+            if (_phase != Phase.None && Time.unscaledTime >= _nextLayoutTime)
+            {
+                _nextLayoutTime = Time.unscaledTime + LayoutIntervalSeconds;
+                Layout();
+            }
+        }
+
+        /// <summary>
+        /// 吹き出しを置く（アプリの CharacterSpeechBubbleUI.ApplyEdgeLayout。edgeOffset・余白は 0）。
+        /// 座標はキャラクターのウィンドウの描画のピクセル（下が 0）。アプリと同じく、頭の高さの 100 ピクセル四方の基準を、
+        /// 左置きならキャラクターの左端、右置きなら右端に合わせ、吹き出しは基準の右下の角（左置きは左右を反転）から上へ伸ばす
+        /// </summary>
+        void Layout()
+        {
+            var bubble = _speech.IsVisible ? _speech : _thinking.IsVisible ? _thinking : null;
+            if (bubble == null) return;
+            if (!_character.TryGetCharacterScreenRect(out var characterRect, out var head)) return;
+
+            var screen = _character.RenderSize;
+            var size = bubble.Root.layout.size;
+            if (float.IsNaN(size.x) || size.x <= 0f) return;
+
+            bool right = ResolveRight(head.x, screen.x, size.x);
+            float anchorBottom = head.y - AnchorSize * 0.5f;
+            float left = right ? characterRect.xMax - size.x : Mathf.Max(0f, characterRect.xMin) + AnchorSize;
+
+            //描画のピクセル（下が 0）から、要素の座標（上が 0）へ
+            float top = screen.y - (anchorBottom + size.y);
+            foreach (var b in new[] { _thinking, _speech })
+            {
+                b.Root.style.left = left;
+                b.Root.style.top = top;
+                b.SetTailOnLeft(!right);
+            }
+        }
+
+        /// <summary>左右のどちらに置くか（アプリの ResolveEdgeByCurrentBubbleWidth）</summary>
+        bool ResolveRight(float headX, float screenWidth, float bubbleWidth)
+        {
+            float required = bubbleWidth + HorizontalScreenMargin;
+            float leftSpace = headX;
+            float rightSpace = Mathf.Max(0f, screenWidth - headX);
+            bool canRight = rightSpace >= required;
+            bool canLeft = leftSpace >= required;
+
+            if (canRight && !canLeft) return _preferRight = true;
+            if (canLeft && !canRight) return _preferRight = false;
+            if (canLeft) return _preferRight;
+
+            float diff = rightSpace - leftSpace;
+            if (_preferRight) return _preferRight = diff > -EdgeSwitchHysteresis;
+            return _preferRight = diff >= EdgeSwitchHysteresis;
+        }
+
+        /// <summary>吹き出し 1 つ（背景・枠・しっぽと文字）</summary>
+        sealed class Bubble
+        {
+            readonly Label _text;
+            readonly VisualElement _tail;
+
+            public VisualElement Root { get; }
+            public bool IsVisible => Root.style.display == DisplayStyle.Flex;
+
+            public Bubble(Color background, bool dashed)
+            {
+                Root = new VisualElement { pickingMode = PickingMode.Ignore };
+                Root.style.position = Position.Absolute;
+                Root.style.display = DisplayStyle.None;
+
+                var body = new VisualElement { pickingMode = PickingMode.Ignore };
+                body.style.backgroundColor = background;
+                body.style.paddingLeft = 10;
+                body.style.paddingRight = 10;
+                body.style.paddingTop = 6;
+                body.style.paddingBottom = 6;
+                body.style.borderTopLeftRadius = 12;
+                body.style.borderTopRightRadius = 12;
+                body.style.borderBottomLeftRadius = 12;
+                body.style.borderBottomRightRadius = 12;
+                EmulatorStyles.Border(body, dashed ? new Color(0.6f, 0.64f, 0.75f) : new Color(0.25f, 0.25f, 0.3f), 1.5f);
+                Root.Add(body);
+
+                _text = new Label { pickingMode = PickingMode.Ignore };
+                _text.style.color = Color.black;
+                _text.style.fontSize = FontSize;
+                _text.style.whiteSpace = WhiteSpace.Normal;
+                _text.style.maxWidth = MaxTextWidth;
+                body.Add(_text);
+
+                _tail = new VisualElement { pickingMode = PickingMode.Ignore };
+                _tail.style.width = 10;
+                _tail.style.height = 10;
+                _tail.style.marginTop = -6;
+                _tail.style.backgroundColor = background;
+                _tail.style.rotate = new Rotate(45f);
+                EmulatorStyles.Border(_tail, dashed ? new Color(0.6f, 0.64f, 0.75f) : new Color(0.25f, 0.25f, 0.3f), 1.5f);
+                Root.Add(_tail);
+            }
+
+            public void Show(string text)
+            {
+                _text.text = text ?? string.Empty;
+                Root.style.display = DisplayStyle.Flex;
+            }
+
+            public void Hide()
+            {
+                _text.text = string.Empty;
+                Root.style.display = DisplayStyle.None;
+            }
+
+            /// <summary>しっぽ（キャラクターの側）を左下に置くか右下に置くか</summary>
+            public void SetTailOnLeft(bool left)
+            {
+                _tail.style.alignSelf = left ? Align.FlexStart : Align.FlexEnd;
+                _tail.style.marginLeft = left ? 14 : 0;
+                _tail.style.marginRight = left ? 0 : 14;
+            }
+        }
+    }
+}

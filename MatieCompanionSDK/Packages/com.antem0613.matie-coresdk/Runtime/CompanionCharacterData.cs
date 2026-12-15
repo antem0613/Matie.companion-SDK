@@ -14,9 +14,9 @@ namespace Antem0613.MatieCoreSDK
     {
         /// <summary>
         /// 現在のスキーマバージョン。
-        /// 1.1: wakeWords を追加。1.2: ttsServiceId・agentServiceId を追加。
+        /// 1.1: wakeWords を追加。1.2: ttsServiceId・agentServiceId を追加。1.3: actions を追加。1.4: greetings を追加。
         /// </summary>
-        public const string CurrentSchemaVersion = "1.2";
+        public const string CurrentSchemaVersion = "1.4";
 
         public string schemaVersion = CurrentSchemaVersion;
 
@@ -53,6 +53,17 @@ namespace Antem0613.MatieCoreSDK
         /// 空の場合、利用側は <see cref="callName"/> から <see cref="WakeWord.CreateDefaults"/> で生成する。
         /// </summary>
         public List<WakeWord> wakeWords = new List<WakeWord>();
+
+        /// <summary>
+        /// 行動の重み・続ける時間・歩く距離（schemaVersion 1.3 以降）。enabled が false（古いデータも含む）なら、アプリの既定値を使う。
+        /// </summary>
+        public CompanionActionSettings actions = new CompanionActionSettings();
+
+        /// <summary>
+        /// 出現したときのあいさつの候補（schemaVersion 1.4 以降）。アプリはこの中からランダムに 1 つ選んで話す。
+        /// 空（古いデータも含む）なら、アプリの既定のあいさつを使う。
+        /// </summary>
+        public List<string> greetings = new List<string>();
 
         /// <summary>
         /// 有効な起動ワードを返す。<see cref="wakeWords"/> が空の場合は呼び名（未設定なら名前）から既定値を生成する。
