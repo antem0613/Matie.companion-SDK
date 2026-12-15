@@ -35,6 +35,19 @@ public static class CompanionFaceTools
         { CompanionEmotions.Surprised, new[] { "fcl_all_surprised", "surprised", "surprise", "驚", "びっくり" } },
     };
 
+    /// <summary>
+    /// 表情のシェイプキーの名前の略語（小文字）。名前を「_」「.」などで区切った語（末尾の数字を除く）と一致するものだけ（例: Unity-chan の EYE_ANG1・MTH_SAP・BLW_CONF）。
+    /// 短いので、名前の一部に含まれるだけでは選ばない
+    /// </summary>
+    static readonly Dictionary<string, string[]> ExpressionTokens = new Dictionary<string, string[]>
+    {
+        { CompanionEmotions.Happy, new[] { "smi" } },
+        { CompanionEmotions.Angry, new[] { "ang" } },
+        { CompanionEmotions.Sad, new[] { "conf", "cry" } },
+        { CompanionEmotions.Relaxed, new[] { "calm" } },
+        { CompanionEmotions.Surprised, new[] { "sap", "surp" } },
+    };
+
     public static CompanionFace Find(GameObject root) => root != null ? root.GetComponentInChildren<CompanionFace>(true) : null;
 
     /// <summary>
@@ -94,7 +107,7 @@ public static class CompanionFaceTools
             if (set.shapes.Count > 0) continue;
             foreach (var renderer in renderers)
             {
-                string name = FindExpressionShape(renderer, pair.Value);
+                string name = FindExpressionShape(renderer, pair.Value, ExpressionTokens[pair.Key]);
                 if (name == null) continue;
                 set.shapes.Add(new CompanionFace.Shape { renderer = renderer, blendShape = name, weight = 100f });
                 count++;
@@ -129,8 +142,8 @@ public static class CompanionFaceTools
         return null;
     }
 
-    /// <summary>候補の順に、名前に言葉を含むシェイプキーを探す</summary>
-    static string FindExpressionShape(SkinnedMeshRenderer renderer, string[] words)
+    /// <summary>候補の順に、名前に言葉を含むシェイプキーを探す。なければ略語と一致する語を持つシェイプキーを探す</summary>
+    static string FindExpressionShape(SkinnedMeshRenderer renderer, string[] words, string[] tokens)
     {
         var names = ShapeNames(renderer).ToArray();
         foreach (var word in words)
@@ -138,7 +151,20 @@ public static class CompanionFaceTools
             var hit = names.FirstOrDefault(n => n.ToLowerInvariant().Contains(word));
             if (hit != null) return hit;
         }
+        foreach (var token in tokens)
+        {
+            var hit = names.FirstOrDefault(n => Tokens(n).Contains(token));
+            if (hit != null) return hit;
+        }
         return null;
+    }
+
+    /// <summary>名前を区切った語（小文字・末尾の数字を除く）</summary>
+    static IEnumerable<string> Tokens(string name)
+    {
+        return name.ToLowerInvariant()
+            .Split(new[] { '_', '.', '-', ' ' }, StringSplitOptions.RemoveEmptyEntries)
+            .Select(t => t.TrimEnd('0', '1', '2', '3', '4', '5', '6', '7', '8', '9'));
     }
 
     /// <summary>設定済みの表情・口の形の数（シェイプキーが 1 つ以上あるもの）</summary>

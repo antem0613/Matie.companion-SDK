@@ -11,6 +11,7 @@ public class CompanionFaceAuthoringTests
     GameObject _root;
     SkinnedMeshRenderer _face;
     SkinnedMeshRenderer _eyes;
+    SkinnedMeshRenderer _brows;
     readonly List<Mesh> _meshes = new List<Mesh>();
 
     [SetUp]
@@ -19,6 +20,7 @@ public class CompanionFaceAuthoringTests
         _root = new GameObject("Root", typeof(Animator));
         _face = Renderer("MTH_DEF", "blendShape1.MTH_A", "blendShape1.MTH_I", "blendShape1.MTH_U", "blendShape1.MTH_E", "blendShape1.MTH_O", "blendShape1.MTH_SMILE1", "blendShape1.MTH_ANGRY1");
         _eyes = Renderer("EYE_DEF", "blendShape2.EYE_SMILE1", "blendShape2.EYE_ANGRY1", "blendShape2.EYE_SAD", "blendShape2.EYE_SURPRISE");
+        _brows = Renderer("BLW_DEF", "blendShape3.BLW_ANG1", "blendShape3.BLW_SAP", "blendShape3.BLW_CONF", "blendShape3.BLW_SLANG");
     }
 
     [TearDown]
@@ -96,8 +98,9 @@ public class CompanionFaceAuthoringTests
 
         //表情はメッシュごとに 1 つずつ
         CollectionAssert.AreEquivalent(new[] { "blendShape1.MTH_SMILE1", "blendShape2.EYE_SMILE1" }, face.happy.shapes.Select(s => s.blendShape));
-        Assert.AreEqual("blendShape2.EYE_SAD", face.sad.shapes.Single().blendShape);
-        Assert.AreEqual("blendShape2.EYE_SURPRISE", face.surprised.shapes.Single().blendShape);
+        //略語（Unity-chan の ANG・SAP・CONF）は区切った語と一致するものだけ（SLANG は選ばない）
+        CollectionAssert.AreEquivalent(new[] { "blendShape2.EYE_SAD", "blendShape3.BLW_CONF" }, face.sad.shapes.Select(s => s.blendShape));
+        CollectionAssert.AreEquivalent(new[] { "blendShape2.EYE_SURPRISE", "blendShape3.BLW_SAP" }, face.surprised.shapes.Select(s => s.blendShape));
         //設定済みのものは変えない
         Assert.AreEqual(50f, face.angry.shapes.Single().weight);
         Assert.AreEqual(0, face.relaxed.shapes.Count);
