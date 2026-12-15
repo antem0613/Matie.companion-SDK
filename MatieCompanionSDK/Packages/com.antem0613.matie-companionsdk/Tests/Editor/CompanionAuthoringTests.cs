@@ -205,6 +205,35 @@ namespace Antem0613.MatieCompanionSDK.Editor.Tests
         }
 
         [Test]
+        public void SpeechBubbleAnchorTools_Split_MakesLeftAndRightMirroredAboutTheRoot()
+        {
+            //インスペクターの「左と右に分ける」。+X の側の点は左になり、右は左右対称の位置に作る
+            _root.transform.SetPositionAndRotation(new Vector3(1f, 0f, 0f), Quaternion.Euler(0f, 30f, 0f));
+            var anchor = Child(_root.transform, "Anchor");
+            anchor.localPosition = new Vector3(0.2f, 1.5f, 0.1f);
+            var both = anchor.gameObject.AddComponent<SpeechBubbleAnchor>();
+
+            SpeechBubbleAnchorTools.Split(_root, both);
+
+            var left = SpeechBubbleAnchorTools.Find(_root, SpeechBubbleAnchor.AnchorSide.Left);
+            var right = SpeechBubbleAnchorTools.Find(_root, SpeechBubbleAnchor.AnchorSide.Right);
+            Assert.AreSame(both, left);
+            Assert.IsNotNull(right);
+            var rightLocal = _root.transform.InverseTransformPoint(right.transform.position);
+            Assert.That(Vector3.Distance(new Vector3(-0.2f, 1.5f, 0.1f), rightLocal), Is.LessThan(1e-4f));
+        }
+
+        [Test]
+        public void SpeechBubbleAnchorTools_InitialPositions_LeftIsOnPlusXSide()
+        {
+            var left = SpeechBubbleAnchorTools.InitialPosition(_root, SpeechBubbleAnchor.AnchorSide.Left);
+            var right = SpeechBubbleAnchorTools.InitialPosition(_root, SpeechBubbleAnchor.AnchorSide.Right);
+
+            Assert.Greater(_root.transform.InverseTransformPoint(left).x, 0f);
+            Assert.Less(_root.transform.InverseTransformPoint(right).x, 0f);
+        }
+
+        [Test]
         public void SpeechBubbleAnchor_IsRemovedAtExport()
         {
             Child(_root.transform, "Anchor").gameObject.AddComponent<SpeechBubbleAnchor>();
