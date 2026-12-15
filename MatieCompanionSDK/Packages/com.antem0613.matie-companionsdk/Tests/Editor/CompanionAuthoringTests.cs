@@ -174,6 +174,144 @@ namespace Antem0613.MatieCompanionSDK.Editor.Tests
             Assert.IsNull(_root.GetComponentInChildren<SpeechBubbleAnchor>(true));
         }
 
+        // --- 揺れモノ（spec/sdk.md §2.7） ---
+
+        CompanionSpringBone AddHairSpring(out Transform hair1, out Transform hair2)
+        {
+            hair1 = Child(_head, "Hair1");
+            hair2 = Child(hair1, "Hair2");
+            hair2.localPosition = new Vector3(0f, -0.1f, 0f);
+            var spring = _root.AddComponent<CompanionSpringBone>();
+            spring.springName = "hair";
+            spring.windowForce = 0.5f;
+            spring.joints.Add(new CompanionSpringBone.Joint { transform = hair1, stiffness = 0.8f, hitRadius = 0.03f });
+            spring.joints.Add(new CompanionSpringBone.Joint { transform = hair2 });
+            return spring;
+        }
+
+        [Test]
+        public void SpringBone_WritesJointsAsPaths()
+        {
+            AddHairSpring(out _, out _);
+            var data = new CompanionCharacterData();
+            var issues = new List<CharacterPackageIssue>();
+
+            CompanionAuthoring.WriteAll(_root, data, issues);
+
+            CollectionAssert.IsEmpty(issues);
+            Assert.AreEqual(1, data.springBone.springs.Count);
+            var spring = data.springBone.springs[0];
+            Assert.AreEqual("hair", spring.name);
+            Assert.AreEqual(0.5f, spring.windowForce);
+            CollectionAssert.AreEqual(new[] { "Armature/Head/Hair1", "Armature/Head/Hair1/Hair2" }, spring.joints.Select(j => j.path).ToArray());
+            Assert.AreEqual(0.8f, spring.joints[0].stiffness);
+            Assert.AreEqual(0.03f, spring.joints[0].hitRadius);
+        }
+
+        [Test]
+        public void SpringBone_SharedColliderGroupIsWrittenOnce()
+        {
+            var first = AddHairSpring(out _, out _);
+            var second = _root.AddComponent<CompanionSpringBone>();
+            var tail1 = Child(_head, "Tail1");
+            second.joints.Add(new CompanionSpringBone.Joint { transform = tail1 });
+            second.joints.Add(new CompanionSpringBone.Joint { transform = Child(tail1, "Tail2") });
+
+            var collider = _head.gameObject.AddComponent<CompanionSpringBoneCollider>();
+            collider.radius = 0.1f;
+            var group = _root.AddComponent<CompanionSpringBoneColliderGroup>();
+            group.groupName = "head";
+            group.colliders.Add(collider);
+            first.colliderGroups.Add(group);
+            second.colliderGroups.Add(group);
+            var data = new CompanionCharacterData();
+
+            CompanionAuthoring.WriteAll(_root, data, new List<CharacterPackageIssue>());
+
+            Assert.AreEqual(1, data.springBone.colliderGroups.Count);
+            Assert.AreEqual("Armature/Head", data.springBone.colliderGroups[0].colliders[0].path);
+            Assert.AreEqual(0.1f, data.springBone.colliderGroups[0].colliders[0].radius);
+            CollectionAssert.AreEqual(new[] { 0 }, data.springBone.springs[0].colliderGroups);
+            CollectionAssert.AreEqual(new[] { 0 }, data.springBone.springs[1].colliderGroups);
+        }
+
+        [Test]
+        public void SpringBone_TooShortIsAWarningAndSkipped()
+        {
+            var spring = _root.AddComponent<CompanionSpringBone>();
+            spring.joints.Add(new CompanionSpringBone.Joint { transform = _head });
+            var data = new CompanionCharacterData();
+            var issues = new List<CharacterPackageIssue>();
+
+            CompanionAuthoring.WriteAll(_root, data, issues);
+
+            Assert.AreEqual(0, data.springBone.springs.Count);
+            CollectionAssert.AreEqual(new[] { CharacterPackageErrorCodes.WarnSpringTooShort }, Codes(issues));
+        }
+
+        [Test]
+        public void SpringBone_JointsNotParentAndChildAreAWarning()
+        {
+            var spring = _root.AddComponent<CompanionSpringBone>();
+            spring.joints.Add(new CompanionSpringBone.Joint { transform = _head });
+            spring.joints.Add(new CompanionSpringBone.Joint { transform = Child(_root.transform, "Other") });
+            var data = new CompanionCharacterData();
+            var issues = new List<CharacterPackageIssue>();
+
+            CompanionAuthoring.WriteAll(_root, data, issues);
+
+            Assert.AreEqual(1, data.springBone.springs.Count);
+            CollectionAssert.AreEqual(new[] { CharacterPackageErrorCodes.WarnSpringJointNotChild }, Codes(issues));
+        }
+
+        [Test]
+        public void SpringBone_JointOutsideTheCharacterStopsTheExport()
+        {
+            var outside = new GameObject("Outside");
+            try
+            {
+                var spring = _root.AddComponent<CompanionSpringBone>();
+                spring.joints.Add(new CompanionSpringBone.Joint { transform = _head });
+                spring.joints.Add(new CompanionSpringBone.Joint { transform = outside.transform });
+                var data = new CompanionCharacterData();
+                var issues = new List<CharacterPackageIssue>();
+
+                CompanionAuthoring.WriteAll(_root, data, issues);
+
+                Assert.AreEqual(0, data.springBone.springs.Count);
+                Assert.IsTrue(issues.Any(i => i.isError && i.code == CharacterPackageErrorCodes.CharReferenceOutside));
+            }
+            finally
+            {
+                Object.DestroyImmediate(outside);
+            }
+        }
+
+        [Test]
+        public void SpringBone_ComponentsAreRemovedAtExport()
+        {
+            var spring = AddHairSpring(out _, out _);
+            var collider = _head.gameObject.AddComponent<CompanionSpringBoneCollider>();
+            var group = _root.AddComponent<CompanionSpringBoneColliderGroup>();
+            group.colliders.Add(collider);
+            spring.colliderGroups.Add(group);
+
+            Assert.AreEqual(3, CompanionAuthoring.RemoveAll(_root));
+        }
+
+        [Test]
+        public void SpringBone_FillJointsFromFollowsFirstChildren()
+        {
+            AddHairSpring(out var hair1, out var hair2);
+            var spring = _root.GetComponent<CompanionSpringBone>();
+            var hair3 = Child(hair2, "Hair3");
+
+            spring.FillJointsFrom(hair1);
+
+            CollectionAssert.AreEqual(new[] { hair1, hair2, hair3 }, spring.joints.Select(j => j.transform).ToArray());
+            Assert.AreEqual(0.8f, spring.joints[2].stiffness, "最初の関節の値を使う");
+        }
+
         [Test]
         public void IsAllowed_AuthoringComponentsAreAllowed()
         {

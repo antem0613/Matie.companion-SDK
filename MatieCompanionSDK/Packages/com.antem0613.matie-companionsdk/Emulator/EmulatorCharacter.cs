@@ -137,6 +137,9 @@ namespace Antem0613.MatieCompanionSDK.Emulator
         public EmulatorGroundAction CurrentAction => _currentAction;
         /// <summary>設定のコンポーネントから作ったキャラクターのデータ（エクスポートの companion_data と同じ作り方。<see cref="CompanionAuthoring.WriteAll"/>）</summary>
         public CompanionCharacterData CharacterData { get; set; }
+
+        /// <summary>揺れモノ（アプリと同じ計算。揺れモノがなければ null）</summary>
+        CompanionSpringBoneRunner _springRunner;
         public float Scale => _scale;
         public Vector2 Feet => _feet;
         /// <summary>キャラクターのウィンドウの起動時の大きさ（拡大率の基準。描画の解像度）</summary>
@@ -180,6 +183,8 @@ namespace Antem0613.MatieCompanionSDK.Emulator
 
             //アプリは起動したウィンドウの位置から落ちて着地する。エミュレーターは画面の上のほうから始める
             _feet = new Vector2(_desktop.ScreenSize.x * 0.5f, _desktop.ScreenSize.y * 0.25f);
+
+            SetupSpringBones();
 
             InitializeStartupState();
             CharacterAnimationHosts.Register(this);
@@ -705,7 +710,31 @@ namespace Antem0613.MatieCompanionSDK.Emulator
         void MoveWindow(float deltaX, float deltaY)
         {
             _feet += new Vector2(deltaX, deltaY);
+            _springRunner?.AddWindowMovement(WindowMovementToWorld(deltaX, deltaY));
             if (!_isDragging) SetFallingState(deltaY > 0.001f);
+        }
+
+        /// <summary>揺れモノを組み立てる（アプリの CompanionCharacter と同じく、置いて向きと拡大率を決めたあと）</summary>
+        void SetupSpringBones()
+        {
+            var springBone = CharacterData?.springBone;
+            if (springBone == null || springBone.springs == null || springBone.springs.Count == 0) return;
+
+            var warnings = new System.Collections.Generic.List<string>();
+            _springRunner = _model.gameObject.AddComponent<CompanionSpringBoneRunner>();
+            _springRunner.Initialize(springBone, warnings);
+            foreach (var warning in warnings) Debug.LogWarning($"[CompanionEmulator] spring bone: {warning}");
+        }
+
+        /// <summary>ウィンドウの移動（画面のピクセル。下が正）を、キャラクターが動いたのと同じワールドの移動にする</summary>
+        Vector3 WindowMovementToWorld(float deltaX, float deltaY)
+        {
+            if (_camera == null) return Vector3.zero;
+            float windowHeight = WindowSize.y;
+            if (windowHeight <= 0f) return Vector3.zero;
+
+            float unitsPerPixel = 2f * _camera.orthographicSize / windowHeight;
+            return (_camera.transform.right * deltaX - _camera.transform.up * deltaY) * unitsPerPixel;
         }
 
         void SyncOnWindowState(bool onWindow)

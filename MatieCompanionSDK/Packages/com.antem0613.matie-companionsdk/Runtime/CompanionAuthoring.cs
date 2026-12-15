@@ -28,6 +28,12 @@ public class CompanionDataWriteContext
     public CompanionCharacterData Data { get; }
     public List<CharacterPackageIssue> Issues { get; }
 
+    /// <summary>
+    /// 書き込み中に、コンポーネントなどに振った番号（例: 揺れモノのコライダーのグループ → companion_data の中の番号）。
+    /// 複数のコンポーネントが同じものを指すとき、二重に書かないために使う
+    /// </summary>
+    public Dictionary<object, int> Indices { get; } = new Dictionary<object, int>();
+
     public CompanionDataWriteContext(Transform root, CompanionCharacterData data, List<CharacterPackageIssue> issues)
     {
         Root = root;

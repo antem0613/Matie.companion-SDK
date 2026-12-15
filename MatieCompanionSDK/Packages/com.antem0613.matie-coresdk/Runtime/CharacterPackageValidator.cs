@@ -63,6 +63,10 @@ namespace Antem0613.MatieCoreSDK
         public const string WarnAmbiguousObjectPath = "SDK-WARN-017";
         /// <summary>吹き出しの基準点が複数ある（ヒエラルキーで最初のものを使う）</summary>
         public const string WarnMultipleSpeechBubbleAnchors = "SDK-WARN-018";
+        /// <summary>揺れモノの関節が親子でつながっていない（次の関節が前の関節の子でない。その区間は回っても先が付いてこない）</summary>
+        public const string WarnSpringJointNotChild = "SDK-WARN-019";
+        /// <summary>揺れモノの関節が 2 つ未満（先端しかないので揺れない）</summary>
+        public const string WarnSpringTooShort = "SDK-WARN-020";
     }
 
     /// <summary>検証で見つかった問題 1 件。</summary>
