@@ -394,5 +394,87 @@ namespace Antem0613.MatieCoreSDK.Editor.Tests
 
             Assert.IsTrue(AllStates(walk).All(s => s.tag == CompanionAnimatorParameters.WalkStateTag));
         }
+
+        [Test]
+        public void Build_EmotionClips_AddTheEmotionLayerOnTopWithADirectTree()
+        {
+            var looping = Clip("Smile");
+            var settings = AnimationUtility.GetAnimationClipSettings(looping);
+            settings.loopTime = true;
+            AnimationUtility.SetAnimationClipSettings(looping, settings);
+            var once = Clip("Surprise");
+
+            var buildSettings = new CompanionControllerBuilder.Settings();
+            buildSettings.EmotionClips["happy"] = looping;
+            buildSettings.EmotionClips["surprised"] = once;
+            buildSettings.EmotionClips["sad"] = null;
+            var controller = CompanionControllerBuilder.Build(OutputPath, buildSettings).Controller;
+
+            var layer = controller.layers.Last();
+            Assert.AreEqual(CompanionAnimatorParameters.EmotionLayer, layer.name);
+            Assert.AreEqual(AnimatorLayerBlendingMode.Override, layer.blendingMode);
+            Assert.AreEqual(0f, layer.defaultWeight);
+            Assert.IsNull(layer.avatarMask);
+
+            var state = layer.stateMachine.defaultState;
+            Assert.IsTrue(state.writeDefaultValues);
+            var tree = (BlendTree)state.motion;
+            Assert.AreEqual(BlendTreeType.Direct, tree.blendType);
+            CollectionAssert.AreEqual(new[] { CompanionAnimatorParameters.EmotionHappy, CompanionAnimatorParameters.EmotionSurprised },
+                tree.children.Select(c => c.directBlendParameter));
+
+            //ループするクリップはそのまま、しないクリップはループする複製をコントローラーに入れる
+            Assert.AreSame(looping, tree.children[0].motion);
+            var copy = (AnimationClip)tree.children[1].motion;
+            Assert.AreNotSame(once, copy);
+            Assert.IsTrue(AnimationUtility.GetAnimationClipSettings(copy).loopTime);
+            Assert.AreEqual(OutputPath, AssetDatabase.GetAssetPath(copy));
+            Assert.IsTrue(AssetDatabase.Contains(tree));
+            Assert.IsTrue(AssetDatabase.Contains(layer.stateMachine));
+        }
+
+        [Test]
+        public void Build_WithoutEmotionClips_HasNoEmotionLayer()
+        {
+            var controller = CompanionControllerBuilder.Build(OutputPath, new CompanionControllerBuilder.Settings()).Controller;
+
+            Assert.IsFalse(controller.layers.Any(l => l.name == CompanionAnimatorParameters.EmotionLayer));
+            Assert.IsTrue(controller.parameters.Any(p => p.name == CompanionAnimatorParameters.EmotionHappy && p.type == AnimatorControllerParameterType.Float));
+        }
+
+        [Test]
+        public void FaceRunner_DrivesTheEmotionLayerOfABuiltController()
+        {
+            var buildSettings = new CompanionControllerBuilder.Settings();
+            buildSettings.EmotionClips["happy"] = Clip("Smile");
+            buildSettings.EmotionClips["angry"] = Clip("Angry");
+            var controller = CompanionControllerBuilder.Build(OutputPath, buildSettings).Controller;
+
+            var root = new GameObject("Root");
+            try
+            {
+                var animator = root.AddComponent<Animator>();
+                animator.runtimeAnimatorController = controller;
+                animator.Update(0f);
+                var runner = root.AddComponent<CompanionFaceRunner>();
+                var warnings = new List<string>();
+                runner.Initialize(new CompanionFaceData { emotions = new List<string> { "happy", "angry", "sad" } }, animator, warnings);
+
+                //sad はデータにあってもクリップがない（パラメーターはあるがレイヤーに子がない）ので、ここでは区別しない
+                Assert.IsTrue(runner.HasExpressions, string.Join("\n", warnings));
+                runner.SetEmotion(new CompanionEmotionScores { happy = 0.3f, angry = 0.1f, neutral = 0.6f });
+                runner.Step(10f);
+
+                Assert.AreEqual(0.4f, runner.EmotionLayerWeight, 1e-3f);
+                int layer = animator.GetLayerIndex(CompanionAnimatorParameters.EmotionLayer);
+                Assert.AreEqual(0.4f, animator.GetLayerWeight(layer), 1e-3f);
+                Assert.AreEqual(0.75f, animator.GetFloat(CompanionAnimatorParameters.EmotionHappy), 1e-3f);
+                Assert.AreEqual(0.25f, animator.GetFloat(CompanionAnimatorParameters.EmotionAngry), 1e-3f);
+            }
+            finally
+            {
+                Object.DestroyImmediate(root);
+            }
+        }
     }
 }

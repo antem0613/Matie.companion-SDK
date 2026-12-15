@@ -5,9 +5,9 @@ using UnityEngine;
 
 /// <summary>
 /// 表情とリップシンク（DesktopAgent の spec/sdk.md §2.8）。キャラクターのルートに付ける。
-/// 感情（neutral・happy・angry・sad・relaxed・surprised）ごとの表情と、母音（A・I・U・E・O）ごとの口の形を、シェイプキーの組で決める。
-/// アプリはエージェントの応答の感情の強さで表情を混ぜ、話している声の母音と大きさで口の形を混ぜる。
-/// エクスポート時に companion_data の face に書き、このコンポーネントは取り除く
+/// 感情（neutral・happy・angry・sad・relaxed・surprised）ごとの表情をアニメーションクリップで、母音（A・I・U・E・O）ごとの口の形をシェイプキーの組で決める。
+/// アプリは表情のクリップをループ再生し、エージェントの応答の感情の強さで混ぜる（コントローラーの表情のレイヤー）。口は話している声の母音と大きさで混ぜる。
+/// エクスポート時に、表情のクリップはコントローラーに、口の形は companion_data の face に入れ、このコンポーネントは取り除く
 /// </summary>
 [AddComponentMenu("Matie.companion/Companion Face")]
 [DisallowMultipleComponent]
@@ -22,20 +22,21 @@ public class CompanionFace : MonoBehaviour, ICompanionDataWriter
         [Range(0f, 100f)] public float weight = 100f;
     }
 
-    /// <summary>1 つの表情・口の形（シェイプキーの組）</summary>
+    /// <summary>1 つの口の形（シェイプキーの組）</summary>
     [Serializable]
     public class ShapeSet
     {
         public List<Shape> shapes = new List<Shape>();
     }
 
-    [Header("表情（感情の強さ 1 のときのシェイプキー）")]
-    public ShapeSet neutral = new ShapeSet();
-    public ShapeSet happy = new ShapeSet();
-    public ShapeSet angry = new ShapeSet();
-    public ShapeSet sad = new ShapeSet();
-    public ShapeSet relaxed = new ShapeSet();
-    public ShapeSet surprised = new ShapeSet();
+    [Header("表情（感情ごとのアニメーションクリップ。ループ再生し、感情の強さで混ぜる）")]
+    [Tooltip("neutral（無表情）のクリップ。なければ、下のレイヤー（まばたきなど）のまま")]
+    public AnimationClip neutral;
+    public AnimationClip happy;
+    public AnimationClip angry;
+    public AnimationClip sad;
+    public AnimationClip relaxed;
+    public AnimationClip surprised;
 
     [Header("リップシンク（声が最大のときの口の形）")]
     public ShapeSet a = new ShapeSet();
@@ -44,8 +45,8 @@ public class CompanionFace : MonoBehaviour, ICompanionDataWriter
     public ShapeSet e = new ShapeSet();
     public ShapeSet o = new ShapeSet();
 
-    /// <summary>感情の名前（<see cref="CompanionEmotions"/>）の表情</summary>
-    public ShapeSet GetExpression(string emotion)
+    /// <summary>感情の名前（<see cref="CompanionEmotions"/>）の表情のクリップ</summary>
+    public AnimationClip GetExpression(string emotion)
     {
         switch (CompanionEmotions.Normalize(emotion))
         {
@@ -82,11 +83,11 @@ public class CompanionFace : MonoBehaviour, ICompanionDataWriter
             return;
         }
 
-        face.expressions = new List<CompanionFaceExpression>();
+        //表情のクリップはコントローラーに入れる（ExpressionClips。エクスポーターとエミュレーターがマージのときに渡す）。ここではどの感情にあるかだけ記録する
+        face.emotions = new List<string>();
         foreach (var emotion in CompanionEmotions.All)
         {
-            var shapes = Convert(context, GetExpression(emotion), emotion);
-            if (shapes.Count > 0) face.expressions.Add(new CompanionFaceExpression { emotion = emotion, shapes = shapes });
+            if (GetExpression(emotion) != null) face.emotions.Add(emotion);
         }
 
         face.lipSync = new List<CompanionLipSyncShape>();
@@ -95,6 +96,18 @@ public class CompanionFace : MonoBehaviour, ICompanionDataWriter
             var shapes = Convert(context, GetMouth(phoneme), phoneme);
             if (shapes.Count > 0) face.lipSync.Add(new CompanionLipSyncShape { phoneme = phoneme, shapes = shapes });
         }
+    }
+
+    /// <summary>感情の名前 → 表情のクリップ（クリップのある感情だけ）。コントローラーのマージに渡す</summary>
+    public Dictionary<string, AnimationClip> ExpressionClips()
+    {
+        var clips = new Dictionary<string, AnimationClip>();
+        foreach (var emotion in CompanionEmotions.All)
+        {
+            var clip = GetExpression(emotion);
+            if (clip != null) clips[emotion] = clip;
+        }
+        return clips;
     }
 
     List<CompanionBlendShapeWeight> Convert(CompanionDataWriteContext context, ShapeSet set, string label)

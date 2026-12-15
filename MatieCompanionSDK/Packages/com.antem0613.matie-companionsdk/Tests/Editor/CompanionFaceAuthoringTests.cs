@@ -5,7 +5,7 @@ using Antem0613.MatieCoreSDK;
 using NUnit.Framework;
 using UnityEngine;
 
-/// <summary>表情とリップシンクの設定（CompanionFace）の書き出し、名前からの割り当て、エミュレーターの母音。spec/sdk.md §2.8</summary>
+/// <summary>表情（クリップ）とリップシンクの設定（CompanionFace）の書き出し、口の形の名前からの割り当て、エミュレーターの母音。spec/sdk.md §2.8</summary>
 public class CompanionFaceAuthoringTests
 {
     GameObject _root;
@@ -44,26 +44,40 @@ public class CompanionFaceAuthoringTests
     }
 
     [Test]
-    public void WriteTo_WritesPathsAndSkipsMissingShapes()
+    public void WriteTo_WritesEmotionsWithClipsAndMouthPaths_AndSkipsMissingShapes()
     {
         var face = _root.AddComponent<CompanionFace>();
-        face.happy.shapes.Add(new CompanionFace.Shape { renderer = _face, blendShape = "blendShape1.MTH_SMILE1", weight = 80f });
-        face.happy.shapes.Add(new CompanionFace.Shape { renderer = _eyes, blendShape = "blendShape2.EYE_SMILE1" });
-        face.sad.shapes.Add(new CompanionFace.Shape { renderer = _eyes, blendShape = "Cry" });
-        face.a.shapes.Add(new CompanionFace.Shape { renderer = _face, blendShape = "blendShape1.MTH_A" });
+        var smile = new AnimationClip { name = "Smile" };
+        var surprise = new AnimationClip { name = "Surprise" };
+        face.happy = smile;
+        face.surprised = surprise;
+        face.a.shapes.Add(new CompanionFace.Shape { renderer = _face, blendShape = "blendShape1.MTH_A", weight = 80f });
+        face.i.shapes.Add(new CompanionFace.Shape { renderer = _eyes, blendShape = "Cry" });
         var data = new CompanionCharacterData();
         var issues = new List<CharacterPackageIssue>();
 
-        CompanionAuthoring.WriteAll(_root, data, issues);
+        try
+        {
+            CompanionAuthoring.WriteAll(_root, data, issues);
 
-        Assert.AreEqual(1, data.face.expressions.Count);
-        var happy = data.face.expressions[0];
-        Assert.AreEqual("happy", happy.emotion);
-        Assert.AreEqual("MTH_DEF", happy.shapes[0].rendererPath);
-        Assert.AreEqual(80f, happy.shapes[0].weight);
-        Assert.AreEqual("EYE_DEF", happy.shapes[1].rendererPath);
-        Assert.AreEqual("A", data.face.lipSync.Single().phoneme);
-        CollectionAssert.AreEqual(new[] { CharacterPackageErrorCodes.WarnBlendShapeNotFound }, issues.Select(i => i.code));
+            CollectionAssert.AreEqual(new[] { "happy", "surprised" }, data.face.emotions);
+            var a = data.face.lipSync.Single();
+            Assert.AreEqual("A", a.phoneme);
+            Assert.AreEqual("MTH_DEF", a.shapes[0].rendererPath);
+            Assert.AreEqual(80f, a.shapes[0].weight);
+            CollectionAssert.AreEqual(new[] { CharacterPackageErrorCodes.WarnBlendShapeNotFound }, issues.Select(i => i.code));
+
+            //コントローラーに入れるクリップ
+            var clips = face.ExpressionClips();
+            Assert.AreSame(smile, clips["happy"]);
+            Assert.AreSame(surprise, clips["surprised"]);
+            Assert.AreEqual(2, clips.Count);
+        }
+        finally
+        {
+            Object.DestroyImmediate(smile);
+            Object.DestroyImmediate(surprise);
+        }
     }
 
     [Test]
@@ -81,30 +95,25 @@ public class CompanionFaceAuthoringTests
     }
 
     [Test]
-    public void Setup_AssignsShapesByName_AndKeepsWhatIsAlreadySet()
+    public void Setup_AssignsMouthShapesByName_AndKeepsWhatIsAlreadySet()
     {
         var existing = _root.AddComponent<CompanionFace>();
-        existing.angry.shapes.Add(new CompanionFace.Shape { renderer = _face, blendShape = "blendShape1.MTH_ANGRY1", weight = 50f });
+        existing.o.shapes.Add(new CompanionFace.Shape { renderer = _face, blendShape = "blendShape1.MTH_A", weight = 50f });
 
         var face = CompanionFaceTools.Setup(_root);
 
         Assert.AreSame(existing, face);
-        foreach (var vowel in CompanionLipSyncPhonemes.All)
+        foreach (var vowel in new[] { "A", "I", "U", "E" })
         {
             var shape = face.GetMouth(vowel).shapes.Single();
             Assert.AreSame(_face, shape.renderer, vowel);
             Assert.AreEqual("blendShape1.MTH_" + vowel, shape.blendShape);
         }
-
-        //表情はメッシュごとに 1 つずつ
-        CollectionAssert.AreEquivalent(new[] { "blendShape1.MTH_SMILE1", "blendShape2.EYE_SMILE1" }, face.happy.shapes.Select(s => s.blendShape));
-        //略語（Unity-chan の ANG・SAP・CONF）は区切った語と一致するものだけ（SLANG は選ばない）
-        CollectionAssert.AreEquivalent(new[] { "blendShape2.EYE_SAD", "blendShape3.BLW_CONF" }, face.sad.shapes.Select(s => s.blendShape));
-        CollectionAssert.AreEquivalent(new[] { "blendShape2.EYE_SURPRISE", "blendShape3.BLW_SAP" }, face.surprised.shapes.Select(s => s.blendShape));
         //設定済みのものは変えない
-        Assert.AreEqual(50f, face.angry.shapes.Single().weight);
-        Assert.AreEqual(0, face.relaxed.shapes.Count);
-        Assert.AreEqual(0, face.neutral.shapes.Count);
+        Assert.AreEqual("blendShape1.MTH_A", face.o.shapes.Single().blendShape);
+        Assert.AreEqual(50f, face.o.shapes.Single().weight);
+        //表情（クリップ）は割り当てない
+        foreach (var emotion in CompanionEmotions.All) Assert.IsNull(face.GetExpression(emotion), emotion);
     }
 
     [Test]

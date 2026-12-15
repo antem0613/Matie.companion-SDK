@@ -35,6 +35,12 @@ namespace Antem0613.MatieCoreSDK.Editor
 
             /// <summary>レイヤーの枠ごとの中身。入っていない枠のレイヤーは作らない</summary>
             public Dictionary<CompanionLayerSlot, CompanionLayerContent> Layers = new Dictionary<CompanionLayerSlot, CompanionLayerContent>();
+
+            /// <summary>
+            /// 感情（<see cref="CompanionEmotions"/> の名前）ごとの表情のクリップ（spec/sdk.md §2.8）。1 つでもあれば、いちばん上に表情のレイヤー
+            /// （<see cref="CompanionAnimatorParameters.EmotionLayer"/>）を作る
+            /// </summary>
+            public Dictionary<string, AnimationClip> EmotionClips = new Dictionary<string, AnimationClip>();
         }
 
         public sealed class Result
@@ -130,9 +136,76 @@ namespace Antem0613.MatieCoreSDK.Editor
                 }
             }
 
+            //感情の表情は、いちばん上に重ねる
+            AddEmotionLayer(controller, settings.EmotionClips, result);
+
             EditorUtility.SetDirty(controller);
             AssetDatabase.SaveAssets();
             return result;
+        }
+
+        /// <summary>
+        /// 感情の表情のレイヤーを足す（spec/sdk.md §2.8）。上書き（Override）・既定の重み 0・アバターマスクなし。
+        /// 状態 1 つに Direct ブレンドツリーを置き、感情ごとのクリップを、その感情のパラメーター（<see cref="CompanionAnimatorParameters.EmotionParameter"/>）の割合で混ぜる。
+        /// 重みとパラメーターはアプリが決める（<see cref="CompanionFaceRunner.ComputeEmotionWeights"/>）。
+        /// クリップはループ再生するので、ループしないクリップはループするようにした複製をコントローラーに入れて使う
+        /// </summary>
+        static void AddEmotionLayer(AnimatorController controller, Dictionary<string, AnimationClip> clips, Result result)
+        {
+            //パラメーターは予約名なので、クリップがなくても足す
+            var entries = new List<(string parameter, AnimationClip clip)>();
+            foreach (var emotion in CompanionEmotions.All)
+            {
+                string parameter = CompanionAnimatorParameters.EmotionParameter(emotion);
+                if (!AddParameter(controller, parameter, AnimatorControllerParameterType.Float, issue => result.Issues.Add(issue))) continue;
+                if (clips == null || !clips.TryGetValue(emotion, out var clip) || clip == null) continue;
+                entries.Add((parameter, Looping(controller, clip)));
+            }
+            if (entries.Count == 0) return;
+
+            //AddLayer(string) はステートマシンをアセットに保存しないため、自分で作って足す
+            var machine = new AnimatorStateMachine { name = CompanionAnimatorParameters.EmotionLayer, hideFlags = HideFlags.HideInHierarchy };
+            if (AssetDatabase.Contains(controller)) AssetDatabase.AddObjectToAsset(machine, controller);
+            controller.AddLayer(new AnimatorControllerLayer
+            {
+                name = CompanionAnimatorParameters.EmotionLayer,
+                stateMachine = machine,
+                blendingMode = AnimatorLayerBlendingMode.Override,
+                defaultWeight = 0f,
+            });
+
+            var tree = new BlendTree
+            {
+                name = CompanionAnimatorParameters.EmotionLayer,
+                blendType = BlendTreeType.Direct,
+                hideFlags = HideFlags.HideInHierarchy,
+            };
+            if (AssetDatabase.Contains(controller)) AssetDatabase.AddObjectToAsset(tree, controller);
+            var children = new ChildMotion[entries.Count];
+            for (int i = 0; i < entries.Count; i++)
+            {
+                children[i] = new ChildMotion { motion = entries[i].clip, directBlendParameter = entries[i].parameter, timeScale = 1f };
+            }
+            tree.children = children;
+
+            var state = machine.AddState(CompanionAnimatorParameters.EmotionLayer, new Vector3(300f, 0f));
+            state.motion = tree;
+            state.writeDefaultValues = true;
+            machine.defaultState = state;
+        }
+
+        /// <summary>ループするクリップならそのまま、しないなら、ループするようにした複製をコントローラーに入れて返す</summary>
+        static AnimationClip Looping(AnimatorController controller, AnimationClip clip)
+        {
+            var clipSettings = AnimationUtility.GetAnimationClipSettings(clip);
+            if (clipSettings.loopTime) return clip;
+
+            var copy = UnityEngine.Object.Instantiate(clip);
+            copy.name = clip.name + " (Loop)";
+            clipSettings.loopTime = true;
+            AnimationUtility.SetAnimationClipSettings(copy, clipSettings);
+            if (AssetDatabase.Contains(controller)) AssetDatabase.AddObjectToAsset(copy, controller);
+            return copy;
         }
 
         /// <summary>

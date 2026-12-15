@@ -42,9 +42,9 @@ public class CompanionDescripterEditor : Editor
     void DrawFace(GameObject root)
     {
         EditorGUILayout.HelpBox(
-            "エージェントの応答の感情（neutral・happy・angry・sad・relaxed・surprised）で表情を、話している声の母音（A・I・U・E・O）で口の形を、シェイプキーで出します。\n" +
-            "「セットアップ」で表情とリップシンクの設定（CompanionFace）を付け、シェイプキーを名前から割り当てます（VRChat・VRoid・MMD などの名前）。" +
-            "割り当てられなかったものは、CompanionFace で選んでください。",
+            "エージェントの応答の感情（neutral・happy・angry・sad・relaxed・surprised）で表情を、話している声の母音（A・I・U・E・O）で口の形を出します。\n" +
+            "表情は感情ごとのアニメーションクリップです（ループ再生し、感情の強さで混ぜます。シェイプキー以外も動かせます）。CompanionFace で選んでください。\n" +
+            "「セットアップ」で表情とリップシンクの設定（CompanionFace）を付け、口の形のシェイプキーを名前から割り当てます（VRChat・VRoid・MMD などの名前）。",
             MessageType.None);
 
         var face = CompanionFaceTools.Find(root);
@@ -52,7 +52,7 @@ public class CompanionDescripterEditor : Editor
         string state = face == null
             ? "表情とリップシンクの設定がありません（表情も口も動きません）。"
             : expressions + mouths == 0
-                ? "シェイプキーがまだ 1 つも割り当てられていません。セットアップで名前から探します。"
+                ? "表情のクリップも口の形のシェイプキーもまだありません。口の形はセットアップで名前から探します。"
                 : null;
         if (state != null) EditorGUILayout.HelpBox(state, MessageType.Info);
 
@@ -69,7 +69,7 @@ public class CompanionDescripterEditor : Editor
         {
             EditorGUILayout.ObjectField("設定", face, typeof(CompanionFace), true);
         }
-        EditorGUILayout.LabelField("表情", $"{expressions} / {CompanionEmotions.All.Length}（{string.Join("・", CompanionEmotions.All.Where(e => face.GetExpression(e).shapes.Any(s => s != null && s.renderer != null)))}）");
+        EditorGUILayout.LabelField("表情のクリップ", $"{expressions} / {CompanionEmotions.All.Length}（{string.Join("・", CompanionEmotions.All.Where(e => face.GetExpression(e) != null))}）");
         EditorGUILayout.LabelField("口の形", $"{mouths} / {CompanionLipSyncPhonemes.All.Length}（{string.Join("・", CompanionLipSyncPhonemes.All.Where(p => face.GetMouth(p).shapes.Any(s => s != null && s.renderer != null)))}）");
     }
 

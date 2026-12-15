@@ -1696,7 +1696,8 @@ public class CompanionSDK_Exporter : EditorWindow
 
             var settings = editableRoot.GetComponent<CompanionAnimationSettings>();
             bool isHumanoid = animator.avatar != null && animator.avatar.isHuman;
-            var result = CompanionControllerMerger.Build(settings, isHumanoid, mergedControllerPath);
+            var face = CompanionFaceTools.Find(editableRoot);
+            var result = CompanionControllerMerger.Build(settings, isHumanoid, mergedControllerPath, face != null ? face.ExpressionClips() : null);
             if (result.Controller == null) return false;
 
             if (animator.runtimeAnimatorController != null)
@@ -1761,7 +1762,7 @@ public class CompanionSDK_Exporter : EditorWindow
             CharacterPackageErrorCodes.WarnSpringTooShort => "揺れモノの関節が 2 つ未満です（揺れないので書き出しません）",
             CharacterPackageErrorCodes.WarnEffectNotFound => "状態に置いたエフェクトが、キャラクターの中に見つかりません（その指定は何もしません）",
             CharacterPackageErrorCodes.WarnEffectPlaysOnAwake => "エフェクトが最初から再生されます（オブジェクトを非アクティブにするか、Play On Awake を切ってください）",
-            CharacterPackageErrorCodes.WarnBlendShapeNotFound => "表情・口の形のシェイプキーが見つかりません（その指定は書き出しません）",
+            CharacterPackageErrorCodes.WarnBlendShapeNotFound => "口の形のシェイプキーが見つかりません（その指定は書き出しません）",
             CharacterPackageErrorCodes.WarnMultipleFaces => "表情とリップシンクの設定（CompanionFace）が複数あります（ヒエラルキーで最初のものを使います）",
             _ => null,
         };

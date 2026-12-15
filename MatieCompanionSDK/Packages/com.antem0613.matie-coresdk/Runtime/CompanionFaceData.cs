@@ -15,15 +15,6 @@ namespace Antem0613.MatieCoreSDK
         public float weight = 100f;
     }
 
-    /// <summary>1 つの感情の表情（その感情が強さ 1 のときのシェイプキー）</summary>
-    [Serializable]
-    public class CompanionFaceExpression
-    {
-        /// <summary><see cref="CompanionEmotions"/> の名前</summary>
-        public string emotion = "";
-        public List<CompanionBlendShapeWeight> shapes = new List<CompanionBlendShapeWeight>();
-    }
-
     /// <summary>1 つの母音の口の形（その母音で声が最大のときのシェイプキー）</summary>
     [Serializable]
     public class CompanionLipSyncShape
@@ -46,27 +37,22 @@ namespace Antem0613.MatieCoreSDK
     }
 
     /// <summary>
-    /// 表情とリップシンク（schemaVersion 1.7 以降）。アプリは応答の感情（desktop_agent.emotion）で表情を、
-    /// 話している声の母音と大きさで口の形を、シェイプキーで出す（<see cref="CompanionFaceRunner"/>）。空（古いデータも含む）なら何もしない
+    /// 表情とリップシンク（schemaVersion 1.7 以降。1.8 で表情をアニメーションクリップにした）（<see cref="CompanionFaceRunner"/>）。空（古いデータも含む）なら何もしない。
+    /// <list type="bullet">
+    /// <item>表情: 感情ごとのアニメーションクリップを、コントローラーの表情のレイヤー（<see cref="CompanionAnimatorParameters.EmotionLayer"/>）に入れて
+    /// ループ再生する。応答の感情（desktop_agent.emotion）の強さで混ぜる。<see cref="emotions"/> はクリップのある感情の記録</item>
+    /// <item>口: 話している声の母音と大きさで、母音ごとの口の形（シェイプキー）を混ぜる</item>
+    /// </list>
     /// </summary>
     [Serializable]
     public class CompanionFaceData
     {
-        public List<CompanionFaceExpression> expressions = new List<CompanionFaceExpression>();
+        /// <summary>表情のクリップがある感情（<see cref="CompanionEmotions"/> の名前。1.8 以降）。クリップそのものはコントローラーに入る</summary>
+        public List<string> emotions = new List<string>();
         public List<CompanionLipSyncShape> lipSync = new List<CompanionLipSyncShape>();
 
-        public bool HasExpressions => HasAnyShape(expressions);
+        public bool HasExpressions => emotions != null && emotions.Count > 0;
         public bool HasLipSync => HasAnyShape(lipSync);
-
-        static bool HasAnyShape(List<CompanionFaceExpression> list)
-        {
-            if (list == null) return false;
-            foreach (var item in list)
-            {
-                if (item?.shapes != null && item.shapes.Count > 0) return true;
-            }
-            return false;
-        }
 
         static bool HasAnyShape(List<CompanionLipSyncShape> list)
         {

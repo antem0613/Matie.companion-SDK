@@ -745,7 +745,7 @@ namespace Antem0613.MatieCompanionSDK.Emulator
 
             var warnings = new System.Collections.Generic.List<string>();
             _faceRunner = _model.gameObject.AddComponent<CompanionFaceRunner>();
-            _faceRunner.Initialize(face, warnings);
+            _faceRunner.Initialize(face, _animator, warnings);
             foreach (var warning in warnings) Debug.LogWarning($"[CompanionEmulator] face: {warning}");
         }
 

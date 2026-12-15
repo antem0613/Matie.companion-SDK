@@ -6,7 +6,8 @@ using UnityEditor;
 using UnityEngine;
 
 /// <summary>
-/// 表情とリップシンク（<see cref="CompanionFace"/>）を置く・シェイプキーを名前から割り当てる（CompanionDescripter のインスペクターとメニューで使う）
+/// 表情とリップシンク（<see cref="CompanionFace"/>）を置く・口の形のシェイプキーを名前から割り当てる（CompanionDescripter のインスペクターとメニューで使う）。
+/// 表情はアニメーションクリップなので、作者が CompanionFace で選ぶ
 /// </summary>
 public static class CompanionFaceTools
 {
@@ -23,35 +24,10 @@ public static class CompanionFaceTools
         { CompanionLipSyncPhonemes.O, new[] { "v_oh", "fcl_mth_o", "mth_o", "mouth_o", "o", "お", "oh" } },
     };
 
-    /// <summary>
-    /// 表情のシェイプキーの名前に含まれる言葉の候補（小文字）。表情は目・眉・口でメッシュが分かれていることがあるので、メッシュごとに 1 つずつ探す
-    /// </summary>
-    static readonly Dictionary<string, string[]> ExpressionWords = new Dictionary<string, string[]>
-    {
-        { CompanionEmotions.Happy, new[] { "fcl_all_joy", "joy", "happy", "smile", "笑" } },
-        { CompanionEmotions.Angry, new[] { "fcl_all_angry", "angry", "anger", "怒" } },
-        { CompanionEmotions.Sad, new[] { "fcl_all_sorrow", "sorrow", "sad", "悲", "困" } },
-        { CompanionEmotions.Relaxed, new[] { "fcl_all_fun", "relax", "fun", "calm", "なごみ" } },
-        { CompanionEmotions.Surprised, new[] { "fcl_all_surprised", "surprised", "surprise", "驚", "びっくり" } },
-    };
-
-    /// <summary>
-    /// 表情のシェイプキーの名前の略語（小文字）。名前を「_」「.」などで区切った語（末尾の数字を除く）と一致するものだけ（例: Unity-chan の EYE_ANG1・MTH_SAP・BLW_CONF）。
-    /// 短いので、名前の一部に含まれるだけでは選ばない
-    /// </summary>
-    static readonly Dictionary<string, string[]> ExpressionTokens = new Dictionary<string, string[]>
-    {
-        { CompanionEmotions.Happy, new[] { "smi" } },
-        { CompanionEmotions.Angry, new[] { "ang" } },
-        { CompanionEmotions.Sad, new[] { "conf", "cry" } },
-        { CompanionEmotions.Relaxed, new[] { "calm" } },
-        { CompanionEmotions.Surprised, new[] { "sap", "surp" } },
-    };
-
     public static CompanionFace Find(GameObject root) => root != null ? root.GetComponentInChildren<CompanionFace>(true) : null;
 
     /// <summary>
-    /// セットアップ: ルートに <see cref="CompanionFace"/> がなければ付け、空いている表情・口の形に、名前から見つけたシェイプキーを入れる。
+    /// セットアップ: ルートに <see cref="CompanionFace"/> がなければ付け、空いている口の形に、名前から見つけたシェイプキーを入れる。
     /// 設定済みのものは変えない。付けた（または今ある）コンポーネントを返す
     /// </summary>
     public static CompanionFace Setup(GameObject root)
@@ -72,7 +48,7 @@ public static class CompanionFaceTools
         return face;
     }
 
-    /// <summary>空いている表情・口の形に、名前から見つけたシェイプキーを入れる。入れた数を返す</summary>
+    /// <summary>空いている口の形に、名前から見つけたシェイプキーを入れる。入れた数を返す</summary>
     public static int AutoAssign(CompanionFace face, GameObject root)
     {
         var renderers = root.GetComponentsInChildren<SkinnedMeshRenderer>(true)
@@ -100,19 +76,6 @@ public static class CompanionFaceTools
             }
         }
 
-        //表情はメッシュごとに 1 つずつ
-        foreach (var pair in ExpressionWords)
-        {
-            var set = face.GetExpression(pair.Key);
-            if (set.shapes.Count > 0) continue;
-            foreach (var renderer in renderers)
-            {
-                string name = FindExpressionShape(renderer, pair.Value, ExpressionTokens[pair.Key]);
-                if (name == null) continue;
-                set.shapes.Add(new CompanionFace.Shape { renderer = renderer, blendShape = name, weight = 100f });
-                count++;
-            }
-        }
         return count;
     }
 
@@ -142,36 +105,11 @@ public static class CompanionFaceTools
         return null;
     }
 
-    /// <summary>候補の順に、名前に言葉を含むシェイプキーを探す。なければ略語と一致する語を持つシェイプキーを探す</summary>
-    static string FindExpressionShape(SkinnedMeshRenderer renderer, string[] words, string[] tokens)
-    {
-        var names = ShapeNames(renderer).ToArray();
-        foreach (var word in words)
-        {
-            var hit = names.FirstOrDefault(n => n.ToLowerInvariant().Contains(word));
-            if (hit != null) return hit;
-        }
-        foreach (var token in tokens)
-        {
-            var hit = names.FirstOrDefault(n => Tokens(n).Contains(token));
-            if (hit != null) return hit;
-        }
-        return null;
-    }
-
-    /// <summary>名前を区切った語（小文字・末尾の数字を除く）</summary>
-    static IEnumerable<string> Tokens(string name)
-    {
-        return name.ToLowerInvariant()
-            .Split(new[] { '_', '.', '-', ' ' }, StringSplitOptions.RemoveEmptyEntries)
-            .Select(t => t.TrimEnd('0', '1', '2', '3', '4', '5', '6', '7', '8', '9'));
-    }
-
-    /// <summary>設定済みの表情・口の形の数（シェイプキーが 1 つ以上あるもの）</summary>
+    /// <summary>設定済みの表情（クリップのあるもの）・口の形（シェイプキーが 1 つ以上あるもの）の数</summary>
     public static (int expressions, int mouths) CountAssigned(CompanionFace face)
     {
         if (face == null) return (0, 0);
-        int expressions = CompanionEmotions.All.Count(e => face.GetExpression(e).shapes.Any(s => s != null && s.renderer != null));
+        int expressions = CompanionEmotions.All.Count(e => face.GetExpression(e) != null);
         int mouths = CompanionLipSyncPhonemes.All.Count(p => face.GetMouth(p).shapes.Any(s => s != null && s.renderer != null));
         return (expressions, mouths);
     }

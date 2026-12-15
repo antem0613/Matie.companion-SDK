@@ -14,9 +14,9 @@ namespace Antem0613.MatieCoreSDK
     {
         /// <summary>
         /// 現在のスキーマバージョン。
-        /// 1.1: wakeWords を追加。1.2: ttsServiceId・agentServiceId を追加。1.3: actions を追加。1.4: greetings を追加。1.5: speechBubbleAnchor・springBone を追加。1.6: speechBubbleAnchor を左右に分ける（hasLeft・leftOffset・hasRight・rightOffset）。1.7: face（表情とリップシンク）を追加。
+        /// 1.1: wakeWords を追加。1.2: ttsServiceId・agentServiceId を追加。1.3: actions を追加。1.4: greetings を追加。1.5: speechBubbleAnchor・springBone を追加。1.6: speechBubbleAnchor を左右に分ける（hasLeft・leftOffset・hasRight・rightOffset）。1.7: face（表情とリップシンク）を追加。1.8: face の表情をシェイプキーの組からアニメーションクリップ（コントローラーの表情のレイヤー）にする（face.expressions をやめ、face.emotions を追加）。
         /// </summary>
-        public const string CurrentSchemaVersion = "1.7";
+        public const string CurrentSchemaVersion = "1.8";
 
         public string schemaVersion = CurrentSchemaVersion;
 
@@ -71,7 +71,7 @@ namespace Antem0613.MatieCoreSDK
         /// <summary>揺れモノ（schemaVersion 1.5 以降）。空（古いデータも含む）なら揺れモノなし</summary>
         public CompanionSpringBoneData springBone = new CompanionSpringBoneData();
 
-        /// <summary>表情とリップシンクのシェイプキー（schemaVersion 1.7 以降）。空（古いデータも含む）なら、表情も口も動かさない</summary>
+        /// <summary>表情とリップシンク（schemaVersion 1.7 以降。1.8 から表情はアニメーションクリップ）。空（古いデータも含む）なら、表情も口も動かさない</summary>
         public CompanionFaceData face = new CompanionFaceData();
 
         /// <summary>
