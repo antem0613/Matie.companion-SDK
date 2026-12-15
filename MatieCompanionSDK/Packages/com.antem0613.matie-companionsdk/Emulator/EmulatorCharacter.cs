@@ -82,7 +82,8 @@ namespace Antem0613.MatieCompanionSDK.Emulator
         Label _status;
         EmulatorDebugMenu _debugMenu;
         EmulatorConversation _conversation;
-        //吹き出しを置く層。キャラクターのウィンドウの描画のピクセルで置き、ウィンドウの大きさに引き伸ばす（アプリの Canvas と同じ）
+        //吹き出しを置く層。アプリの Canvas と同じ大きさ（起動時のウィンドウの大きさのピクセル）で置き、ウィンドウの大きさに引き伸ばす。
+        //描画の解像度はアプリの windowSizeRatio 倍なので、描画のピクセルで置くと文字や余白がウィンドウに対してアプリより大きくなる
         VisualElement _bubbleLayer;
         bool _isSpeaking;
         bool _isThinking;
@@ -864,10 +865,10 @@ namespace Antem0613.MatieCompanionSDK.Emulator
             _windowElement.style.height = rect.height;
             _windowElement.ShowFrame(EmulatorPrefs.ShowCharacterWindow);
 
-            var render = RenderSize;
-            _bubbleLayer.style.width = render.x;
-            _bubbleLayer.style.height = render.y;
-            _bubbleLayer.style.scale = new Scale(new Vector3(rect.width / Mathf.Max(1f, render.x), rect.height / Mathf.Max(1f, render.y), 1f));
+            var canvas = CanvasSize;
+            _bubbleLayer.style.width = canvas.x;
+            _bubbleLayer.style.height = canvas.y;
+            _bubbleLayer.style.scale = new Scale(new Vector3(rect.width / Mathf.Max(1f, canvas.x), rect.height / Mathf.Max(1f, canvas.y), 1f));
 
             string surface = _isDragging ? "掴まれ" : _isFalling ? "落下" : _isOnWindow ? "ウィンドウの上" : _surface == EmulatorSurface.Taskbar ? "タスクバーの上" : "-";
             _status.text = $"行動: {_currentAction}　場所: {surface}　拡大率: {_scale:0.0}\n" +
@@ -960,6 +961,14 @@ namespace Antem0613.MatieCompanionSDK.Emulator
 
         /// <summary>キャラクターのウィンドウの描画の大きさ（ピクセル。アプリの Screen.width・height）</summary>
         internal Vector2 RenderSize => _renderTexture != null ? new Vector2(_renderTexture.width, _renderTexture.height) : Vector2.one;
+
+        /// <summary>
+        /// アプリの Canvas の大きさ（ピクセル。アプリの Screen.width・height = 起動時のウィンドウの大きさ）。吹き出しはこの座標で置く。
+        /// 描画のピクセルにこの比（<see cref="CanvasPerRenderPixel"/>）を掛けると Canvas のピクセルになる
+        /// </summary>
+        internal Vector2 CanvasSize => StartupWindowSize;
+
+        internal float CanvasPerRenderPixel => RenderSize.x > 0f ? CanvasSize.x / RenderSize.x : 1f;
 
         /// <summary>キャラクターに吹き出しの基準点の設定（SpeechBubbleAnchor）があるか</summary>
         internal bool HasBubbleAnchor => CharacterData?.speechBubbleAnchor != null && CharacterData.speechBubbleAnchor.enabled;

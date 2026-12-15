@@ -147,5 +147,19 @@ namespace Antem0613.MatieCompanionSDK.Emulator
         {
             return startupSize * (scale * 2f);
         }
+
+        /// <summary>
+        /// 吹き出しの幅の上限（キャラクターのウィンドウの描画のピクセル）。吹き出しはウィンドウの外に出ないので、置ける側のうち広い側の、
+        /// しっぽの先からウィンドウの端までの幅から余白を引いた幅までにし、長い文はそこで折り返す。
+        /// 狭すぎるときも minWidth までは使い、ウィンドウの幅より広くはしない
+        /// </summary>
+        public static float MaxBubbleWidth(bool hasLeft, float leftSpace, bool hasRight, float rightSpace, float margin, float minWidth, float windowWidth)
+        {
+            float space = 0f;
+            if (hasLeft) space = Mathf.Max(space, leftSpace);
+            if (hasRight) space = Mathf.Max(space, rightSpace);
+            float width = Mathf.Max(space - Mathf.Max(0f, margin), Mathf.Max(0f, minWidth));
+            return Mathf.Min(width, Mathf.Max(1f, windowWidth));
+        }
     }
 }
