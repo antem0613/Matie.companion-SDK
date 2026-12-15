@@ -23,6 +23,10 @@ namespace Antem0613.MatieCoreSDK
         public const string CharNoAnimator = "SDK-CHAR-002";
         public const string CharInvalidPivot = "SDK-CHAR-004";
         public const string CharHierarchyNotPreserved = "SDK-CHAR-005";
+        /// <summary>設定のコンポーネントを取り除いたあとに、アプリにないスクリプトが残っている（エクスポート時）</summary>
+        public const string CharUnsupportedScript = "SDK-CHAR-006";
+        /// <summary>設定が、キャラクターの外のオブジェクトを指している（エクスポート時）</summary>
+        public const string CharReferenceOutside = "SDK-CHAR-007";
 
         public const string AssetEntryNotFound = "SDK-ASSET-001";
         public const string AssetUnsupportedShader = "SDK-ASSET-002";
@@ -55,6 +59,8 @@ namespace Antem0613.MatieCoreSDK
         public const string WarnLayerDeadEnd = "SDK-WARN-015";
 
         public const string WarnNoGreetings = "SDK-WARN-016";
+        /// <summary>設定が指すオブジェクトを、パスで一意に表せない（同じ名前の兄弟がある。アプリでは別のものを指しうる）</summary>
+        public const string WarnAmbiguousObjectPath = "SDK-WARN-017";
     }
 
     /// <summary>検証で見つかった問題 1 件。</summary>

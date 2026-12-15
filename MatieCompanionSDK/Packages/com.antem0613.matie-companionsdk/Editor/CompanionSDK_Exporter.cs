@@ -1014,6 +1014,16 @@ public class CompanionSDK_Exporter : EditorWindow
                 hasCritical = true;
             }
 
+            //設定のコンポーネントの参照と、バンドルに残せないスクリプト（spec/sdk.md §2.6）
+            var characterIssues = new List<CharacterPackageIssue>();
+            CompanionAuthoring.WriteAll(_target, new CompanionCharacterData(), characterIssues);
+            CompanionScriptPolicy.CollectUnsupported(_target, characterIssues);
+            foreach (var issue in characterIssues)
+            {
+                errors.Add(new ErrorContent(DescribeCharacterIssue(issue), issue.isError ? ErrorLevel.Critical : ErrorLevel.Warning));
+                if (issue.isError) hasCritical = true;
+            }
+
             if (FindDuplicateUuidOwner() is CompanionDescripter duplicate)
             {
                 errors.Add(new ErrorContent($"「{duplicate.gameObject.name}」も同じキャラクター ID を持っています（複製した場合など）。エクスポート時に新しい ID を発行するか選べます", ErrorLevel.Warning));
@@ -1149,11 +1159,17 @@ public class CompanionSDK_Exporter : EditorWindow
                 return;
             }
 
-            if (!WriteCompanionDataAndStripDescriptor(assetPath, out companionDataAssetPath))
+            var characterIssues = new List<CharacterPackageIssue>();
+            if (!WriteCompanionDataAndStripAuthoring(assetPath, characterIssues, out companionDataAssetPath))
             {
-                EditorUtility.DisplayDialog("エクスポート失敗", "キャラクターデータ（companion_data）の書き出しに失敗しました。", "OK");
+                var characterErrors = characterIssues.FindAll(i => i.isError);
+                EditorUtility.DisplayDialog(characterErrors.Count > 0 ? "エクスポート不可" : "エクスポート失敗",
+                    characterErrors.Count > 0
+                        ? "キャラクターに問題があるため出力できません:\n" + string.Join("\n", characterErrors.ConvertAll(DescribeCharacterIssue))
+                        : "キャラクターデータ（companion_data）の書き出しに失敗しました。", "OK");
                 return;
             }
+            mergeIssues.AddRange(characterIssues);
 
             // DesktopAgent 側で Missing Script が発生した際に原因を特定できるよう、
             // エクスポート対象ヒエラルキー内の全カスタムスクリプトの GUID を Console に出力する
@@ -1266,7 +1282,7 @@ public class CompanionSDK_Exporter : EditorWindow
                     $"キャラクター ID: {characterUuid}\n\n" +
                     "DesktopAgent の設定画面のキャラクターのページにある「キャラクターを追加」から読み込んでください。";
 
-                bundleWarnings.AddRange(mergeIssues.ConvertAll(DescribeAnimationIssue));
+                bundleWarnings.AddRange(mergeIssues.ConvertAll(DescribeCharacterIssue));
                 if (bundleWarnings.Count > 0)
                 {
                     resultMessage += "\n\n⚠ 次の点を確認してください:\n" + string.Join("\n", bundleWarnings);
@@ -1724,6 +1740,20 @@ public class CompanionSDK_Exporter : EditorWindow
         return JsonUtility.FromJson<CompanionActionSettings>(JsonUtility.ToJson(settings.actions));
     }
 
+    /// <summary>キャラクターの構成（設定のコンポーネント・スクリプト）の問題を、利用者向けの文章にする（spec/sdk.md §3）</summary>
+    private static string DescribeCharacterIssue(CharacterPackageIssue issue)
+    {
+        string summary = issue.code switch
+        {
+            CharacterPackageErrorCodes.CharUnsupportedScript => "アプリにないスクリプトが付いています（アプリでは Missing Script になります）。取り除いてください",
+            CharacterPackageErrorCodes.CharReferenceOutside => "設定が、キャラクターの外のオブジェクトを指しています",
+            CharacterPackageErrorCodes.WarnAmbiguousObjectPath => "設定が指すオブジェクトと同じ名前の兄弟があります（アプリでは別のオブジェクトを指すことがあります）。名前を変えてください",
+            _ => null,
+        };
+        if (summary == null) return DescribeAnimationIssue(issue);
+        return string.IsNullOrEmpty(issue.detail) ? $"[{issue.code}] {summary}" : $"[{issue.code}] {summary}（{issue.detail}）";
+    }
+
     /// <summary>アニメーションの問題を、利用者向けの文章にする（spec/sdk.md §3）。補足（英語）は後ろに付ける</summary>
     private static string DescribeAnimationIssue(CharacterPackageIssue issue)
     {
@@ -1747,30 +1777,16 @@ public class CompanionSDK_Exporter : EditorWindow
         return string.IsNullOrEmpty(issue.detail) ? $"[{issue.code}] {summary}" : $"[{issue.code}] {summary}（{issue.detail}）";
     }
 
-    private bool WriteCompanionDataAndStripDescriptor(string assetPath, out string companionDataAssetPath)
+    /// <summary>
+    /// 現在の入力内容から CompanionCharacterData を作り、プレハブの設定のコンポーネント（<see cref="ICompanionAuthoring"/>）に
+    /// 中身を書かせてから取り除く（spec/sdk.md §2.6）。取り除いたあとにバンドルに残せないスクリプトがあるか、
+    /// 設定にエラーがあれば、issues に足して false を返す（プレハブは保存しない）。問題がなければ JSON の TextAsset として書き出す
+    /// </summary>
+    private bool WriteCompanionDataAndStripAuthoring(string assetPath, List<CharacterPackageIssue> issues, out string companionDataAssetPath)
     {
         companionDataAssetPath = null;
 
-        // 1. プレハブ内に CompanionDescripter が残っている場合は取り除く
-        GameObject editableRoot = PrefabUtility.LoadPrefabContents(assetPath);
-        if (editableRoot == null) return false;
-
-        try
-        {
-            var existingDescriptor = editableRoot.GetComponent<CompanionDescripter>();
-            if (existingDescriptor != null)
-            {
-                UnityEngine.Object.DestroyImmediate(existingDescriptor, true);
-            }
-
-            PrefabUtility.SaveAsPrefabAsset(editableRoot, assetPath);
-        }
-        finally
-        {
-            PrefabUtility.UnloadPrefabContents(editableRoot);
-        }
-
-        // 2. 現在の入力内容から CompanionCharacterData を作成する
+        // 1. 現在の入力内容から CompanionCharacterData を作成する
         string nameValue = m_NameField?.value ?? string.Empty;
 
         string portraitBase64 = string.Empty;
@@ -1803,6 +1819,29 @@ public class CompanionSDK_Exporter : EditorWindow
             actions = ReadActionSettings(),
             greetings = ParseGreetings(m_GreetingsField?.value ?? _greetingsValue),
         };
+
+        // 2. 設定のコンポーネントに中身を書かせて取り除き、残ったスクリプトを確かめる
+        GameObject editableRoot = PrefabUtility.LoadPrefabContents(assetPath);
+        if (editableRoot == null) return false;
+
+        try
+        {
+            CompanionAuthoring.WriteAll(editableRoot, data, issues);
+            CompanionAuthoring.RemoveAll(editableRoot);
+            CompanionScriptPolicy.CollectUnsupported(editableRoot, issues);
+            foreach (var issue in issues)
+            {
+                if (issue.isError) Debug.LogError($"{nameof(CompanionSDK_Exporter)}: {issue}");
+                else Debug.LogWarning($"{nameof(CompanionSDK_Exporter)}: {issue}");
+            }
+            if (issues.Exists(i => i.isError)) return false;
+
+            PrefabUtility.SaveAsPrefabAsset(editableRoot, assetPath);
+        }
+        finally
+        {
+            PrefabUtility.UnloadPrefabContents(editableRoot);
+        }
 
         // 3. JSON として書き出し、TextAsset としてインポートする。
         // 拡張子は常に TextAsset として認識される .txt を使用する（.json は Unity バージョンや

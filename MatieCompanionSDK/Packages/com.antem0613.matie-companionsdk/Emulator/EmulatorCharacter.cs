@@ -135,6 +135,8 @@ namespace Antem0613.MatieCompanionSDK.Emulator
         public bool IsThinking => _isThinking;
         public int AgentActivity => _agentActivity;
         public EmulatorGroundAction CurrentAction => _currentAction;
+        /// <summary>設定のコンポーネントから作ったキャラクターのデータ（エクスポートの companion_data と同じ作り方。<see cref="CompanionAuthoring.WriteAll"/>）</summary>
+        public CompanionCharacterData CharacterData { get; set; }
         public float Scale => _scale;
         public Vector2 Feet => _feet;
         /// <summary>キャラクターのウィンドウの起動時の大きさ（拡大率の基準。描画の解像度）</summary>
