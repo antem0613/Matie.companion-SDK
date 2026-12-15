@@ -6,13 +6,14 @@ using UnityEngine;
 namespace Antem0613.MatieCoreSDK
 {
     /// <summary>
-    /// DesktopAgent のデータフォルダ（persistentDataPath）の決まりごと。SDK はここからアプリの設定ファイルとキャラクターの一覧を直接読む
-    /// （DesktopAgent の spec/sdk.md §2.4、spec/data.md §3）。
+    /// DesktopAgent のデータフォルダ（persistentDataPath）の決まりごと。SDK はここからアプリの設定ファイルと、
+    /// 追加済みのキャラクターのフォルダ（<c>Characters/&lt;UUID&gt;/</c> のマニフェスト）を直接読む（DesktopAgent の spec/sdk.md §2.4、spec/data.md §3）。
     /// </summary>
     public static class DesktopAgentDataLayout
     {
         public const string SettingsRelativePath = "Settings/application_settings.json";
-        public const string CharacterIndexRelativePath = "Characters/index.json";
+        /// <summary>追加した .cmpn を展開するフォルダ（その下に <c>&lt;UUID&gt;/character.manifest</c>）。</summary>
+        public const string CharactersRelativePath = "Characters";
         public const string ProductFolderName = "DesktopAgent";
 
         /// <summary>
@@ -69,7 +70,7 @@ namespace Antem0613.MatieCoreSDK
         public string Label => string.IsNullOrWhiteSpace(displayName) || displayName == id ? id : $"{displayName} ({id})";
     }
 
-    /// <summary>アプリに読み込み済みのキャラクター（Characters/index.json のうち、SDK が使う項目）。</summary>
+    /// <summary>アプリに読み込み済みのキャラクター（Characters/&lt;UUID&gt;/character.manifest のうち、SDK が使う項目）。</summary>
     [Serializable]
     public class DesktopAgentCharacter
     {
@@ -92,12 +93,6 @@ namespace Antem0613.MatieCoreSDK
             public List<DesktopAgentService> services = new List<DesktopAgentService>();
         }
 
-        [Serializable]
-        private class IndexDocument
-        {
-            public List<DesktopAgentCharacter> characters = new List<DesktopAgentCharacter>();
-        }
-
         public List<DesktopAgentService> Services { get; } = new List<DesktopAgentService>();
         public List<DesktopAgentCharacter> Characters { get; } = new List<DesktopAgentCharacter>();
 
@@ -105,10 +100,10 @@ namespace Antem0613.MatieCoreSDK
         public List<string> Problems { get; } = new List<string>();
 
         /// <summary>
-        /// 設定ファイルとキャラクターの一覧の JSON から作る。どちらも null・空でもよい（その部分を空として扱う）。
-        /// 壊れた JSON は <see cref="Problems"/> に記録して空として扱う。
+        /// 設定ファイルの JSON と、キャラクターのマニフェストの JSON（キーは読んだ場所。問題の記録に使う）から作る。
+        /// どちらも null・空でもよい（その部分を空として扱う）。壊れた JSON は <see cref="Problems"/> に記録して空として扱う。
         /// </summary>
-        public static DesktopAgentAppData Parse(string settingsJson, string indexJson)
+        public static DesktopAgentAppData Parse(string settingsJson, IEnumerable<KeyValuePair<string, string>> manifestJsons = null)
         {
             var data = new DesktopAgentAppData();
 
@@ -128,34 +123,81 @@ namespace Antem0613.MatieCoreSDK
                 }
             }
 
-            if (!string.IsNullOrWhiteSpace(indexJson))
+            foreach (var pair in manifestJsons ?? Array.Empty<KeyValuePair<string, string>>())
             {
-                try
+                if (!CharacterPackageArchive.TryParseManifest(pair.Value, out var manifest, out _))
                 {
-                    var index = JsonUtility.FromJson<IndexDocument>(indexJson);
-                    foreach (var character in index?.characters ?? new List<DesktopAgentCharacter>())
-                    {
-                        if (character != null && !string.IsNullOrWhiteSpace(character.characterUuid)) data.Characters.Add(character);
-                    }
+                    data.Problems.Add($"{pair.Key}: マニフェストを読めません");
+                    continue;
                 }
-                catch (Exception ex)
+
+                if (string.IsNullOrWhiteSpace(manifest.characterId)) continue;
+                if (data.FindCharacter(manifest.characterId) != null) continue;
+
+                data.Characters.Add(new DesktopAgentCharacter
                 {
-                    data.Problems.Add($"{DesktopAgentDataLayout.CharacterIndexRelativePath}: {ex.Message}");
-                }
+                    characterUuid = manifest.characterId.Trim(),
+                    displayName = manifest.displayName ?? "",
+                });
             }
 
             return data;
         }
 
-        /// <summary>データフォルダから読む。ファイルがなければその部分を空として扱う。</summary>
+        /// <summary>
+        /// データフォルダから読む。設定ファイルと、<c>Characters/</c> の各フォルダ（. で始まる作業用のフォルダを除く）の
+        /// マニフェストを読む。ないものは空として扱う。
+        /// </summary>
         public static DesktopAgentAppData Load(string dataFolder)
         {
             string settingsJson = ReadIfExists(dataFolder, DesktopAgentDataLayout.SettingsRelativePath, out string settingsProblem);
-            string indexJson = ReadIfExists(dataFolder, DesktopAgentDataLayout.CharacterIndexRelativePath, out string indexProblem);
-            var data = Parse(settingsJson, indexJson);
-            if (settingsProblem != null) data.Problems.Add(settingsProblem);
-            if (indexProblem != null) data.Problems.Add(indexProblem);
+            var problems = new List<string>();
+            if (settingsProblem != null) problems.Add(settingsProblem);
+
+            var manifests = new List<KeyValuePair<string, string>>();
+            foreach (string relativePath in FindManifestPaths(dataFolder, problems))
+            {
+                string json = ReadIfExists(dataFolder, relativePath, out string problem);
+                if (problem != null) problems.Add(problem);
+                else if (json != null) manifests.Add(new KeyValuePair<string, string>(relativePath, json));
+            }
+
+            var data = Parse(settingsJson, manifests);
+            data.Problems.AddRange(problems);
             return data;
+        }
+
+        /// <summary><c>Characters/&lt;フォルダ&gt;/character.manifest</c> の相対パス（フォルダ名の順）。</summary>
+        private static List<string> FindManifestPaths(string dataFolder, List<string> problems)
+        {
+            var result = new List<string>();
+            if (string.IsNullOrEmpty(dataFolder)) return result;
+
+            string root = Path.Combine(dataFolder, DesktopAgentDataLayout.CharactersRelativePath);
+            if (!Directory.Exists(root)) return result;
+
+            string[] folders;
+            try
+            {
+                folders = Directory.GetDirectories(root);
+            }
+            catch (Exception ex)
+            {
+                problems.Add($"{DesktopAgentDataLayout.CharactersRelativePath}: {ex.Message}");
+                return result;
+            }
+
+            Array.Sort(folders, StringComparer.OrdinalIgnoreCase);
+            foreach (string folder in folders)
+            {
+                string name = Path.GetFileName(folder);
+                if (name.StartsWith(".", StringComparison.Ordinal)) continue;
+                if (!File.Exists(Path.Combine(folder, CharacterPackage.ManifestFileName))) continue;
+
+                result.Add(Path.Combine(DesktopAgentDataLayout.CharactersRelativePath, name, CharacterPackage.ManifestFileName));
+            }
+
+            return result;
         }
 
         /// <summary>役割（<see cref="RoleTts"/> / <see cref="RoleAgent"/>）のサービス。</summary>
