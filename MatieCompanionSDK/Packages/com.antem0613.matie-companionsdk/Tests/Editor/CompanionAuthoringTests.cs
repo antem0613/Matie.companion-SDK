@@ -224,6 +224,29 @@ namespace Antem0613.MatieCompanionSDK.Editor.Tests
         }
 
         [Test]
+        public void SpeechBubbleAnchorTools_Setup_CreatesLeftAndRight_AndAddsOnlyTheMissingSide()
+        {
+            //インスペクターの「セットアップ」。何もなければ左右を作る
+            var anchors = SpeechBubbleAnchorTools.Setup(_root);
+            Assert.AreEqual(2, SpeechBubbleAnchorTools.FindAll(_root).Length);
+            Assert.AreEqual(SpeechBubbleAnchor.AnchorSide.Left, anchors[0].side);
+            Assert.AreEqual(SpeechBubbleAnchor.AnchorSide.Right, anchors[1].side);
+
+            //片方を消してからもう一度押すと、足りない側だけを作る（残った側は動かさない）
+            var left = anchors[0];
+            left.transform.position += Vector3.up;
+            var leftPosition = left.transform.position;
+            Object.DestroyImmediate(anchors[1].gameObject);
+
+            SpeechBubbleAnchorTools.Setup(_root);
+
+            Assert.AreEqual(2, SpeechBubbleAnchorTools.FindAll(_root).Length);
+            Assert.AreSame(left, SpeechBubbleAnchorTools.Find(_root, SpeechBubbleAnchor.AnchorSide.Left));
+            Assert.AreEqual(leftPosition, left.transform.position);
+            Assert.IsNotNull(SpeechBubbleAnchorTools.Find(_root, SpeechBubbleAnchor.AnchorSide.Right));
+        }
+
+        [Test]
         public void SpeechBubbleAnchorTools_InitialPositions_LeftIsOnPlusXSide()
         {
             var left = SpeechBubbleAnchorTools.InitialPosition(_root, SpeechBubbleAnchor.AnchorSide.Left);

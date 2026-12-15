@@ -44,6 +44,29 @@ public static class SpeechBubbleAnchorTools
         return component;
     }
 
+    /// <summary>
+    /// 左右の基準点をそろえる（インスペクターの「セットアップ」とメニュー）。左右対称の基準点があれば左右の 2 つに分け、
+    /// なければ足りない側を頭の横に作る。作った・変えた基準点を返す
+    /// </summary>
+    public static SpeechBubbleAnchor[] Setup(GameObject root)
+    {
+        var all = FindAll(root);
+        var both = all.FirstOrDefault(a => a.side == SpeechBubbleAnchor.AnchorSide.Both);
+        if (both != null)
+        {
+            Split(root, both);
+            return new[] { Find(root, SpeechBubbleAnchor.AnchorSide.Left), Find(root, SpeechBubbleAnchor.AnchorSide.Right) };
+        }
+
+        var result = new System.Collections.Generic.List<SpeechBubbleAnchor>();
+        foreach (var side in new[] { SpeechBubbleAnchor.AnchorSide.Left, SpeechBubbleAnchor.AnchorSide.Right })
+        {
+            var existing = Find(root, side);
+            result.Add(existing != null ? existing : Create(root, side, InitialPosition(root, side)));
+        }
+        return result.ToArray();
+    }
+
     /// <summary>ルートの正中面で左右対称の位置</summary>
     public static Vector3 Mirror(Transform root, Vector3 position)
     {

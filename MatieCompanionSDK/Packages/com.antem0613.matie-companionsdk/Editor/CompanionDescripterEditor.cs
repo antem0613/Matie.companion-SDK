@@ -33,30 +33,32 @@ public class CompanionDescripterEditor : Editor
     {
         EditorGUILayout.HelpBox(
             "基準点は吹き出しのしっぽの先です。左からは左上へ、右からは右上へ吹き出しが伸びます（左右は、正面を向いたキャラクターを画面で見たときの左右）。\n" +
-            "左右の両方があれば吹き出しが入る側に、片方だけならいつもその側に出ます。どちらもなければアプリの既定の位置（頭の高さ）です。\n" +
-            "このコンポーネントを選んでいる間は、シーンビューのハンドルで動かせます。",
+            "「セットアップ」で左右の基準点を頭の横に置きます。このコンポーネントを選んでいる間は、シーンビューのハンドルで動かせます。\n" +
+            "左右の両方があれば吹き出しが入る側に出ます。片方のオブジェクトを消すと、いつも残った側に出ます。",
             MessageType.None);
 
         var all = SpeechBubbleAnchorTools.FindAll(root);
-
         var both = all.FirstOrDefault(a => a.side == SpeechBubbleAnchor.AnchorSide.Both);
-        if (both != null)
-        {
-            EditorGUILayout.HelpBox("左右対称の基準点です（この点と、ルートの正中面で左右対称の点の組として書き出します）。", MessageType.Info);
-            DrawPosition(root.transform, both, "位置");
-            if (GUILayout.Button("左と右に分ける"))
-            {
-                SpeechBubbleAnchorTools.Split(root, both);
-                GUIUtility.ExitGUI();
-            }
-            DrawDuplicateWarning(all);
-            return;
-        }
-
         var left = SpeechBubbleAnchorTools.Find(root, SpeechBubbleAnchor.AnchorSide.Left);
         var right = SpeechBubbleAnchorTools.Find(root, SpeechBubbleAnchor.AnchorSide.Right);
-        DrawSide(root, SpeechBubbleAnchor.AnchorSide.Left, "左", left);
-        DrawSide(root, SpeechBubbleAnchor.AnchorSide.Right, "右", right);
+
+        string state = SetupState(both, left, right);
+        if (state != null)
+        {
+            EditorGUILayout.HelpBox(state, MessageType.Info);
+            if (GUILayout.Button("セットアップ", GUILayout.Height(28f)))
+            {
+                SpeechBubbleAnchorTools.Setup(root);
+                GUIUtility.ExitGUI();
+            }
+        }
+
+        if (both != null)
+        {
+            DrawRow(root.transform, both, "左右対称");
+        }
+        if (left != null) DrawRow(root.transform, left, "左");
+        if (right != null) DrawRow(root.transform, right, "右");
 
         if (left != null && right != null)
         {
@@ -79,28 +81,26 @@ public class CompanionDescripterEditor : Editor
         DrawDuplicateWarning(all);
     }
 
-    void DrawSide(GameObject root, SpeechBubbleAnchor.AnchorSide side, string label, SpeechBubbleAnchor anchor)
+    /// <summary>セットアップが要るときの説明（要らなければ null）</summary>
+    static string SetupState(SpeechBubbleAnchor both, SpeechBubbleAnchor left, SpeechBubbleAnchor right)
     {
-        bool use = EditorGUILayout.ToggleLeft(label + "に出す", anchor != null, EditorStyles.boldLabel);
-        if (use && anchor == null)
-        {
-            SpeechBubbleAnchorTools.Create(root, side, SpeechBubbleAnchorTools.InitialPosition(root, side));
-            GUIUtility.ExitGUI();
-        }
-        if (!use && anchor != null)
-        {
-            Undo.DestroyObjectImmediate(anchor.gameObject);
-            GUIUtility.ExitGUI();
-        }
-        if (anchor == null) return;
+        if (both != null) return "左右対称の基準点があります（この点と左右対称の点の組として書き出します）。セットアップで左と右の 2 つに分けます。";
+        if (left == null && right == null) return "基準点がありません（アプリの既定の位置に出ます）。";
+        if (left == null) return "左の基準点がないので、吹き出しはいつも右に出ます。セットアップで左を足します。";
+        if (right == null) return "右の基準点がないので、吹き出しはいつも左に出ます。セットアップで右を足します。";
+        return null;
+    }
 
+    static void DrawRow(Transform root, SpeechBubbleAnchor anchor, string label)
+    {
+        EditorGUILayout.LabelField(label, EditorStyles.boldLabel);
         using (new EditorGUI.IndentLevelScope())
         {
             using (new EditorGUI.DisabledScope(true))
             {
                 EditorGUILayout.ObjectField("オブジェクト", anchor.gameObject, typeof(GameObject), true);
             }
-            DrawPosition(root.transform, anchor, "位置");
+            DrawPosition(root, anchor, "位置");
         }
     }
 

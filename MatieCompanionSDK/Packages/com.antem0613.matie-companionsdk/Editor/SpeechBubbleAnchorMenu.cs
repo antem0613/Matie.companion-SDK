@@ -1,4 +1,3 @@
-using System.Collections.Generic;
 using System.Linq;
 using UnityEditor;
 using UnityEngine;
@@ -17,23 +16,8 @@ static class SpeechBubbleAnchorMenu
         var root = FindRoot(Selection.activeGameObject);
         if (root == null) return;
 
-        var existing = SpeechBubbleAnchorTools.FindAll(root);
-        bool hasLeft = existing.Any(a => a.side != SpeechBubbleAnchor.AnchorSide.Right);
-        bool hasRight = existing.Any(a => a.side != SpeechBubbleAnchor.AnchorSide.Left);
-        if (hasLeft && hasRight)
-        {
-            Selection.objects = existing.Select(a => (Object)a.gameObject).ToArray();
-            EditorGUIUtility.PingObject(existing[0].gameObject);
-            return;
-        }
-
-        var created = new List<Object>();
-        foreach (var side in new[] { SpeechBubbleAnchor.AnchorSide.Left, SpeechBubbleAnchor.AnchorSide.Right })
-        {
-            if (side == SpeechBubbleAnchor.AnchorSide.Left ? hasLeft : hasRight) continue;
-            created.Add(SpeechBubbleAnchorTools.Create(root, side, SpeechBubbleAnchorTools.InitialPosition(root, side)).gameObject);
-        }
-        Selection.objects = created.ToArray();
+        var anchors = SpeechBubbleAnchorTools.Setup(root);
+        Selection.objects = anchors.Select(a => (Object)a.gameObject).ToArray();
     }
 
     [MenuItem(MenuPath, true)]
