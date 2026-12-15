@@ -140,6 +140,9 @@ namespace Antem0613.MatieCompanionSDK.Emulator
 
         /// <summary>揺れモノ（アプリと同じ計算。揺れモノがなければ null）</summary>
         CompanionSpringBoneRunner _springRunner;
+
+        /// <summary>クリックの当たり判定からエフェクトを除く（アプリと同じ）。初めて判定するときに作る</summary>
+        CompanionEffectHitTest _effectHitTest;
         public float Scale => _scale;
         public Vector2 Feet => _feet;
         /// <summary>キャラクターのウィンドウの起動時の大きさ（拡大率の基準。描画の解像度）</summary>
@@ -199,6 +202,7 @@ namespace Antem0613.MatieCompanionSDK.Emulator
                 Destroy(_renderTexture);
             }
             if (_pixelReader != null) Destroy(_pixelReader);
+            _effectHitTest?.Dispose();
             _windowElement?.RemoveFromHierarchy();
         }
 
@@ -1036,7 +1040,18 @@ namespace Antem0613.MatieCompanionSDK.Emulator
             RenderTexture.active = _renderTexture;
             _pixelReader.ReadPixels(new Rect(x, y, 1, 1), 0, 0, false);
             RenderTexture.active = previous;
-            return _pixelReader.GetPixel(0, 0).a > OpaqueAlpha;
+            if (_pixelReader.GetPixel(0, 0).a <= OpaqueAlpha) return false;
+
+            //エフェクトの部分はクリックを通す（spec/sdk.md §2.7）。エフェクトが見えているときだけ、その画素をエフェクトなしで描き直す
+            if (_effectHitTest == null)
+            {
+                _effectHitTest = new CompanionEffectHitTest();
+                _effectHitTest.CollectFrom(_animator);
+            }
+            if (_effectHitTest.RendererCount == 0 || !_effectHitTest.HasVisibleEffects) return true;
+
+            return !_effectHitTest.TryReadAlphaWithoutEffects(_camera, x, y, _renderTexture.width, _renderTexture.height, out float alpha)
+                || alpha > OpaqueAlpha;
         }
 
         /// <summary>

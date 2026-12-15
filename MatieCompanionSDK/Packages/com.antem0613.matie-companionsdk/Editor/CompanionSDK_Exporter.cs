@@ -1706,6 +1706,14 @@ public class CompanionSDK_Exporter : EditorWindow
             }
             issues.AddRange(result.Issues);
 
+            //状態に置いたエフェクトの指定を、キャラクターの中で確かめる（spec/sdk.md §2.7）
+            var effectStates = new List<CompanionEffectState>();
+            foreach (var asset in AssetDatabase.LoadAllAssetsAtPath(mergedControllerPath))
+            {
+                if (asset is CompanionEffectState effectState) effectStates.Add(effectState);
+            }
+            CompanionEffectState.CollectIssues(effectStates, editableRoot.transform, issues);
+
             animator.runtimeAnimatorController = result.Controller;
             animator.applyRootMotion = false;
             if (settings != null)
@@ -1751,6 +1759,8 @@ public class CompanionSDK_Exporter : EditorWindow
             CharacterPackageErrorCodes.WarnMultipleSpeechBubbleAnchors => "吹き出しの基準点が複数あります（ヒエラルキーで最初のものを使います）",
             CharacterPackageErrorCodes.WarnSpringJointNotChild => "揺れモノの関節が親子でつながっていません（その区間は回っても先が付いてきません）",
             CharacterPackageErrorCodes.WarnSpringTooShort => "揺れモノの関節が 2 つ未満です（揺れないので書き出しません）",
+            CharacterPackageErrorCodes.WarnEffectNotFound => "状態に置いたエフェクトが、キャラクターの中に見つかりません（その指定は何もしません）",
+            CharacterPackageErrorCodes.WarnEffectPlaysOnAwake => "エフェクトが最初から再生されます（オブジェクトを非アクティブにするか、Play On Awake を切ってください）",
             _ => null,
         };
         if (summary == null) return DescribeAnimationIssue(issue);

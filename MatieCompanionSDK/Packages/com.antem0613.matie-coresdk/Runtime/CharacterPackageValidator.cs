@@ -67,6 +67,10 @@ namespace Antem0613.MatieCoreSDK
         public const string WarnSpringJointNotChild = "SDK-WARN-019";
         /// <summary>揺れモノの関節が 2 つ未満（先端しかないので揺れない）</summary>
         public const string WarnSpringTooShort = "SDK-WARN-020";
+        /// <summary>状態に置いたエフェクトの指定が、キャラクターの中に見つからない（その指定は何もしない）</summary>
+        public const string WarnEffectNotFound = "SDK-WARN-021";
+        /// <summary>エフェクトが最初から再生される（アクティブで、Play On Awake の ParticleSystem がある）</summary>
+        public const string WarnEffectPlaysOnAwake = "SDK-WARN-022";
     }
 
     /// <summary>検証で見つかった問題 1 件。</summary>
