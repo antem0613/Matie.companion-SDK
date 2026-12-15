@@ -23,6 +23,10 @@ namespace Antem0613.MatieCoreSDK
         public const string CharNoAnimator = "SDK-CHAR-002";
         public const string CharInvalidPivot = "SDK-CHAR-004";
         public const string CharHierarchyNotPreserved = "SDK-CHAR-005";
+        /// <summary>設定のコンポーネントを取り除いたあとに、アプリにないスクリプトが残っている（エクスポート時）</summary>
+        public const string CharUnsupportedScript = "SDK-CHAR-006";
+        /// <summary>設定が、キャラクターの外のオブジェクトを指している（エクスポート時）</summary>
+        public const string CharReferenceOutside = "SDK-CHAR-007";
 
         public const string AssetEntryNotFound = "SDK-ASSET-001";
         public const string AssetUnsupportedShader = "SDK-ASSET-002";
@@ -55,6 +59,18 @@ namespace Antem0613.MatieCoreSDK
         public const string WarnLayerDeadEnd = "SDK-WARN-015";
 
         public const string WarnNoGreetings = "SDK-WARN-016";
+        /// <summary>設定が指すオブジェクトを、パスで一意に表せない（同じ名前の兄弟がある。アプリでは別のものを指しうる）</summary>
+        public const string WarnAmbiguousObjectPath = "SDK-WARN-017";
+        /// <summary>同じ側（左・右）の吹き出しの基準点が複数ある（ヒエラルキーで最初のものを使う）</summary>
+        public const string WarnMultipleSpeechBubbleAnchors = "SDK-WARN-018";
+        /// <summary>揺れモノの関節が親子でつながっていない（次の関節が前の関節の子でない。その区間は回っても先が付いてこない）</summary>
+        public const string WarnSpringJointNotChild = "SDK-WARN-019";
+        /// <summary>揺れモノの関節が 2 つ未満（先端しかないので揺れない）</summary>
+        public const string WarnSpringTooShort = "SDK-WARN-020";
+        /// <summary>状態に置いたエフェクトの指定が、キャラクターの中に見つからない（その指定は何もしない）</summary>
+        public const string WarnEffectNotFound = "SDK-WARN-021";
+        /// <summary>エフェクトが最初から再生される（アクティブで、Play On Awake の ParticleSystem がある）</summary>
+        public const string WarnEffectPlaysOnAwake = "SDK-WARN-022";
     }
 
     /// <summary>検証で見つかった問題 1 件。</summary>

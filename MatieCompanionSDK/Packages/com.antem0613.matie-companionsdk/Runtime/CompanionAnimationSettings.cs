@@ -10,7 +10,7 @@ using UnityEngine;
 /// このコンポーネント自体はバンドルに入れない（CompanionDescripter と同じ）
 /// </summary>
 [DisallowMultipleComponent]
-public class CompanionAnimationSettings : MonoBehaviour
+public class CompanionAnimationSettings : MonoBehaviour, ICompanionAuthoring
 {
     /// <summary>
     /// 1 つの状態の中身

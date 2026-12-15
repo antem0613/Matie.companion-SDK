@@ -1,3 +1,5 @@
+using System.Collections.Generic;
+using Antem0613.MatieCoreSDK;
 using UnityEditor;
 using UnityEngine;
 
@@ -38,10 +40,21 @@ namespace Antem0613.MatieCompanionSDK.Emulator
 
             var settings = character.GetComponent<CompanionAnimationSettings>();
 
+            //設定のコンポーネントの中身を、エクスポートと同じ処理でデータにする（spec/sdk.md §2.6）。エクスポートで止まる問題も、ここでは Console に出して動かす
+            var data = new CompanionCharacterData();
+            var issues = new List<CharacterPackageIssue>();
+            CompanionAuthoring.WriteAll(character.gameObject, data, issues);
+            foreach (var issue in issues)
+            {
+                if (issue.isError) Debug.LogError($"[CompanionEmulator] {issue}");
+                else Debug.LogWarning($"[CompanionEmulator] {issue}");
+            }
+
             var emulator = new GameObject("CompanionEmulator");
             var desktop = emulator.AddComponent<EmulatorDesktop>();
             desktop.Build();
             var compat = emulator.AddComponent<EmulatorCharacter>();
+            compat.CharacterData = data;
             compat.Setup(character.transform, animator, desktop, controller, settings != null ? settings.actions : null);
         }
     }

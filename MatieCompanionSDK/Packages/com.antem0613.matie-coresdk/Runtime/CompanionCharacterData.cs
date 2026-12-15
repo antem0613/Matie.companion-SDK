@@ -14,9 +14,9 @@ namespace Antem0613.MatieCoreSDK
     {
         /// <summary>
         /// 現在のスキーマバージョン。
-        /// 1.1: wakeWords を追加。1.2: ttsServiceId・agentServiceId を追加。1.3: actions を追加。1.4: greetings を追加。
+        /// 1.1: wakeWords を追加。1.2: ttsServiceId・agentServiceId を追加。1.3: actions を追加。1.4: greetings を追加。1.5: speechBubbleAnchor・springBone を追加。1.6: speechBubbleAnchor を左右に分ける（hasLeft・leftOffset・hasRight・rightOffset）。
         /// </summary>
-        public const string CurrentSchemaVersion = "1.4";
+        public const string CurrentSchemaVersion = "1.6";
 
         public string schemaVersion = CurrentSchemaVersion;
 
@@ -64,6 +64,12 @@ namespace Antem0613.MatieCoreSDK
         /// 空（古いデータも含む）なら、アプリの既定のあいさつを使う。
         /// </summary>
         public List<string> greetings = new List<string>();
+
+        /// <summary>吹き出しの基準点（schemaVersion 1.5 以降。左右に分けたのは 1.6 以降）。enabled が false（古いデータも含む）なら、アプリの既定の決め方を使う</summary>
+        public CompanionSpeechBubbleAnchor speechBubbleAnchor = new CompanionSpeechBubbleAnchor();
+
+        /// <summary>揺れモノ（schemaVersion 1.5 以降）。空（古いデータも含む）なら揺れモノなし</summary>
+        public CompanionSpringBoneData springBone = new CompanionSpringBoneData();
 
         /// <summary>
         /// 有効な起動ワードを返す。<see cref="wakeWords"/> が空の場合は呼び名（未設定なら名前）から既定値を生成する。

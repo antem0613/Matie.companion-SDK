@@ -14,7 +14,7 @@ using UnityEngine;
 /// 設定する方式を採る。
 /// </summary>
 [RequireComponent(typeof(Animator))]
-public class CompanionDescripter : MonoBehaviour
+public class CompanionDescripter : MonoBehaviour, ICompanionAuthoring
 {
     /// <summary>キャラクターが使用する TTS エンジン種別。将来的に他エンジンを追加する想定。</summary>
     public enum TtsEngine

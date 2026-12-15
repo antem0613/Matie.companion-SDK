@@ -5,7 +5,8 @@
         "Antem0613.MatieCompanionSDK",
         "Antem0613.MatieCoreSDK",
         "Antem0613.MatieCoreSDK.Editor",
-        "Antem0613.MatieCompanionSDK.Emulator"
+        "Antem0613.MatieCompanionSDK.Emulator",
+        "Antem0613.MatieCompanionSDK.Tests"
     ],
     "optionalUnityReferences": [
         "TestAssemblies"

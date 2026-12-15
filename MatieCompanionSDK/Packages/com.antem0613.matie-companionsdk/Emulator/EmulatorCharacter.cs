@@ -135,6 +135,14 @@ namespace Antem0613.MatieCompanionSDK.Emulator
         public bool IsThinking => _isThinking;
         public int AgentActivity => _agentActivity;
         public EmulatorGroundAction CurrentAction => _currentAction;
+        /// <summary>設定のコンポーネントから作ったキャラクターのデータ（エクスポートの companion_data と同じ作り方。<see cref="CompanionAuthoring.WriteAll"/>）</summary>
+        public CompanionCharacterData CharacterData { get; set; }
+
+        /// <summary>揺れモノ（アプリと同じ計算。揺れモノがなければ null）</summary>
+        CompanionSpringBoneRunner _springRunner;
+
+        /// <summary>クリックの当たり判定からエフェクトを除く（アプリと同じ）。初めて判定するときに作る</summary>
+        CompanionEffectHitTest _effectHitTest;
         public float Scale => _scale;
         public Vector2 Feet => _feet;
         /// <summary>キャラクターのウィンドウの起動時の大きさ（拡大率の基準。描画の解像度）</summary>
@@ -179,6 +187,8 @@ namespace Antem0613.MatieCompanionSDK.Emulator
             //アプリは起動したウィンドウの位置から落ちて着地する。エミュレーターは画面の上のほうから始める
             _feet = new Vector2(_desktop.ScreenSize.x * 0.5f, _desktop.ScreenSize.y * 0.25f);
 
+            SetupSpringBones();
+
             InitializeStartupState();
             CharacterAnimationHosts.Register(this);
         }
@@ -192,6 +202,7 @@ namespace Antem0613.MatieCompanionSDK.Emulator
                 Destroy(_renderTexture);
             }
             if (_pixelReader != null) Destroy(_pixelReader);
+            _effectHitTest?.Dispose();
             _windowElement?.RemoveFromHierarchy();
         }
 
@@ -703,7 +714,31 @@ namespace Antem0613.MatieCompanionSDK.Emulator
         void MoveWindow(float deltaX, float deltaY)
         {
             _feet += new Vector2(deltaX, deltaY);
+            _springRunner?.AddWindowMovement(WindowMovementToWorld(deltaX, deltaY));
             if (!_isDragging) SetFallingState(deltaY > 0.001f);
+        }
+
+        /// <summary>揺れモノを組み立てる（アプリの CompanionCharacter と同じく、置いて向きと拡大率を決めたあと）</summary>
+        void SetupSpringBones()
+        {
+            var springBone = CharacterData?.springBone;
+            if (springBone == null || springBone.springs == null || springBone.springs.Count == 0) return;
+
+            var warnings = new System.Collections.Generic.List<string>();
+            _springRunner = _model.gameObject.AddComponent<CompanionSpringBoneRunner>();
+            _springRunner.Initialize(springBone, warnings);
+            foreach (var warning in warnings) Debug.LogWarning($"[CompanionEmulator] spring bone: {warning}");
+        }
+
+        /// <summary>ウィンドウの移動（画面のピクセル。下が正）を、キャラクターが動いたのと同じワールドの移動にする</summary>
+        Vector3 WindowMovementToWorld(float deltaX, float deltaY)
+        {
+            if (_camera == null) return Vector3.zero;
+            float windowHeight = WindowSize.y;
+            if (windowHeight <= 0f) return Vector3.zero;
+
+            float unitsPerPixel = 2f * _camera.orthographicSize / windowHeight;
+            return (_camera.transform.right * deltaX - _camera.transform.up * deltaY) * unitsPerPixel;
         }
 
         void SyncOnWindowState(bool onWindow)
@@ -892,6 +927,41 @@ namespace Antem0613.MatieCompanionSDK.Emulator
         /// <summary>キャラクターのウィンドウの描画の大きさ（ピクセル。アプリの Screen.width・height）</summary>
         internal Vector2 RenderSize => _renderTexture != null ? new Vector2(_renderTexture.width, _renderTexture.height) : Vector2.one;
 
+        /// <summary>キャラクターに吹き出しの基準点の設定（SpeechBubbleAnchor）があるか</summary>
+        internal bool HasBubbleAnchor => CharacterData?.speechBubbleAnchor != null && CharacterData.speechBubbleAnchor.enabled;
+
+        /// <summary>
+        /// その側の吹き出しの基準点（しっぽの先）の、描画のピクセル（下が 0）。その側の基準点がなければ false
+        /// （アプリの CharacterSpeechBubbleUI.TryGetBubbleTipScreenPoint）
+        /// </summary>
+        internal bool TryGetBubbleTip(Antem0613.MatieCoreSDK.CompanionBubbleSide side, out Vector2 tip)
+        {
+            tip = default;
+            var anchor = CharacterData?.speechBubbleAnchor;
+            if (_camera == null || _model == null || anchor == null) return false;
+            if (!anchor.TryGetSideWorldPosition(_model, side, out var world)) return false;
+
+            var screen = _camera.WorldToScreenPoint(world);
+            if (screen.z <= 0f) return false;
+            tip = screen;
+            return true;
+        }
+
+        /// <summary>
+        /// 吹き出しの基準の位置（アプリの CharacterSpeechBubbleUI.TryGetCharacterAnchorWorldPosition）。
+        /// 基準点の設定（SpeechBubbleAnchor）があればそれ、なければ Humanoid の Head ボーン → 名前で探す → ルートの最初の子
+        /// </summary>
+        Vector3 GetBubbleAnchorWorldPosition()
+        {
+            var anchor = CharacterData?.speechBubbleAnchor;
+            if (anchor != null && anchor.enabled) return anchor.GetWorldPosition(_model);
+
+            Transform headBone = _animator != null && _animator.isHuman ? _animator.GetBoneTransform(HumanBodyBones.Head) : null;
+            if (headBone == null) headBone = FindChild(_model, "Head");
+            if (headBone == null) headBone = _model.childCount > 0 ? _model.GetChild(0) : _model;
+            return headBone.position;
+        }
+
         /// <summary>
         /// キャラクターの描かれた範囲と、頭の位置（描画のピクセル。下が 0）。アプリの CharacterSpeechBubbleUI.TryGetCharacterScreenRect と同じ計算
         /// </summary>
@@ -912,11 +982,7 @@ namespace Antem0613.MatieCompanionSDK.Emulator
             }
             if (!hasBounds) return false;
 
-            Transform headBone = _animator != null && _animator.isHuman ? _animator.GetBoneTransform(HumanBodyBones.Head) : null;
-            if (headBone == null) headBone = FindChild(_model, "Head");
-            if (headBone == null) headBone = _model.childCount > 0 ? _model.GetChild(0) : _model;
-
-            var headScreen = _camera.WorldToScreenPoint(headBone.position);
+            var headScreen = _camera.WorldToScreenPoint(GetBubbleAnchorWorldPosition());
             if (headScreen.z <= 0f) return false;
             head = headScreen;
 
@@ -994,7 +1060,18 @@ namespace Antem0613.MatieCompanionSDK.Emulator
             RenderTexture.active = _renderTexture;
             _pixelReader.ReadPixels(new Rect(x, y, 1, 1), 0, 0, false);
             RenderTexture.active = previous;
-            return _pixelReader.GetPixel(0, 0).a > OpaqueAlpha;
+            if (_pixelReader.GetPixel(0, 0).a <= OpaqueAlpha) return false;
+
+            //エフェクトの部分はクリックを通す（spec/sdk.md §2.7）。エフェクトが見えているときだけ、その画素をエフェクトなしで描き直す
+            if (_effectHitTest == null)
+            {
+                _effectHitTest = new CompanionEffectHitTest();
+                _effectHitTest.CollectFrom(_animator);
+            }
+            if (_effectHitTest.RendererCount == 0 || !_effectHitTest.HasVisibleEffects) return true;
+
+            return !_effectHitTest.TryReadAlphaWithoutEffects(_camera, x, y, _renderTexture.width, _renderTexture.height, out float alpha)
+                || alpha > OpaqueAlpha;
         }
 
         /// <summary>

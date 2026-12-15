@@ -1,0 +1,22 @@
+{
+    "name": "Antem0613.MatieCompanionSDK.Editor.Vrm",
+    "references": [
+        "Antem0613.MatieCompanionSDK",
+        "Antem0613.MatieCoreSDK",
+        "VRM10"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "excludePlatforms": [],
+    "defineConstraints": [
+        "MATIE_VRM10"
+    ],
+    "versionDefines": [
+        {
+            "name": "com.vrmc.vrm",
+            "expression": "",
+            "define": "MATIE_VRM10"
+        }
+    ]
+}
