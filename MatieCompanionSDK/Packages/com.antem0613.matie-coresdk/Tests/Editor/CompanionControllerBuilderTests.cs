@@ -108,6 +108,27 @@ namespace Antem0613.MatieCoreSDK.Editor.Tests
         }
 
         [Test]
+        public void DefaultMotions_AllClipsAreBundled()
+        {
+            var names = new List<string>
+            {
+                CompanionDefaultMotions.IdleHub, CompanionDefaultMotions.Walk, CompanionDefaultMotions.Grabbed,
+                CompanionDefaultMotions.Falling, CompanionDefaultMotions.Landing,
+            };
+            names.AddRange(CompanionDefaultMotions.Idles);
+            foreach (var style in CompanionDefaultMotions.SitStyles)
+            {
+                names.AddRange(new[] { style.EnterClip, style.HubClip, style.ExitClip });
+                foreach (var motion in style.Motions) names.AddRange(new[] { motion + "_Start", motion + "_Loop", motion + "_End" });
+            }
+
+            foreach (var name in names)
+            {
+                Assert.IsNotNull(CompanionDefaultMotions.FindClip(name), $"{CompanionDefaultMotions.ClipFolder}/{name}.anim がない");
+            }
+        }
+
+        [Test]
         public void Build_DefaultSit_UsesStyleSelectedBeforeEntering()
         {
             var settings = new CompanionControllerBuilder.Settings { FindClip = Clip };
@@ -125,7 +146,8 @@ namespace Antem0613.MatieCoreSDK.Editor.Tests
 
             var idleHub = Machine(controller, CompanionAnimatorState.Idle).defaultState;
             Assert.AreEqual(CompanionDefaultMotions.IdleHub, idleHub.motion.name);
-            Assert.IsTrue(controller.parameters.Any(p => p.name == CompanionDefaultMotions.IdleIndex));
+            //待機の動きを選ぶパラメーターは、Hub のほかに動きがあるときだけ作る
+            Assert.AreEqual(CompanionDefaultMotions.Idles.Length > 0, controller.parameters.Any(p => p.name == CompanionDefaultMotions.IdleIndex));
         }
 
         /// <summary>

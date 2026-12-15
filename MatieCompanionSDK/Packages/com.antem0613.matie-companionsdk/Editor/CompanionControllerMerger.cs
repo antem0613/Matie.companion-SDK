@@ -93,11 +93,15 @@ public static class CompanionControllerMerger
     }
 
     /// <summary>
-    /// 既定の中身のクリップを、プロジェクトの中から名前で探す（SDK に同梱する既定の動き。作者のプロジェクトにある同じ名前のクリップも使う）
+    /// 既定の中身のクリップを探す。MatieCoreSDK に同梱する既定の動き（CompanionDefaultMotions.ClipFolder）を使い、
+    /// そこになければ、プロジェクトの中から同じ名前のクリップを探す
     /// </summary>
     static AnimationClip FindClip(string clipName)
     {
         if (string.IsNullOrEmpty(clipName)) return null;
+
+        var bundled = CompanionDefaultMotions.FindClip(clipName);
+        if (bundled != null) return bundled;
 
         foreach (var guid in AssetDatabase.FindAssets($"{clipName} t:AnimationClip"))
         {

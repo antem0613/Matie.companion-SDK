@@ -1,32 +1,41 @@
+using UnityEditor;
+using UnityEngine;
+
 namespace Antem0613.MatieCoreSDK.Editor
 {
     /// <summary>
     /// 既定の中身が使うクリップの名前と構成（DesktopAgent の既定のコントローラーと、SDK のマージで共通）。
-    /// クリップは名前で探す（探し方は CompanionControllerBuilder.Settings.FindClip。DesktopAgent は KAWAII ANIMATIONS から、SDK は同梱の既定の動きから）。
-    /// 今の名前は KAWAII ANIMATIONS のもの。実装手順 6-0 で自作の動きに差し替えるときは、ここを変える
+    /// クリップは MatieCoreSDK に同梱する自作の動き（ClipFolder）。探し方は CompanionControllerBuilder.Settings.FindClip で、
+    /// DesktopAgent も SDK も FindClip（ClipFolder から名前で読む）を使う
     /// </summary>
     public static class CompanionDefaultMotions
     {
+        /// <summary>既定の動きのクリップを置くフォルダー（MatieCoreSDK のパッケージの中。「名前.anim」）</summary>
+        public const string ClipFolder = "Packages/com.antem0613.matie-coresdk/Runtime/Animations";
+
+        /// <summary>
+        /// 既定の動きのクリップを ClipFolder から名前で読む。なければ null。
+        /// 名前（Idle・Walk など）がほかのアセットと重なっても、同梱のものだけを使う
+        /// </summary>
+        public static AnimationClip FindClip(string clipName)
+        {
+            if (string.IsNullOrEmpty(clipName)) return null;
+            return AssetDatabase.LoadAssetAtPath<AnimationClip>($"{ClipFolder}/{clipName}.anim");
+        }
+
         // 状態の中で動きを選ぶパラメーター（中身の一部。アプリは読まない）
         public const string IdleIndex = "IdleIndex";
         public const string SitStyleIndex = "SitStyleIndex";
         public const string SitMotionIndex = "SitMotionIndex";
 
-        // 待機: Hub で待ちながら次の動きを選び、選んだ動きを 1 回再生して Hub に戻る
-        public const string IdleHub = "KA_Idle09_Waiting";
-        public static readonly string[] Idles =
-        {
-            "KA_Idle01_breathing", "KA_Idle02_LookLeftAndRight", "KA_Idle03_LookAtHands", "KA_Idle04_LookAtFeet",
-            "KA_Idle05_Stretch", "KA_Idle09_Waiting",
-            "KA_Idle11_LookingBack", "KA_Idle12_LeaningForward", "KA_Idle16_WaveHands", "KA_Idle20_TriplePose",
-            "KA_Idle30_Stretch2", "KA_Idle32_LeanAgainst", "KA_Idle40_CrossLegs", "KA_Idle43_HandOnHip",
-            "KA_Idle45_WaveHandSlightly", "KA_Idle72_LeanForward",
-        };
+        // 待機: Hub で待ちながら次の動きを選び、選んだ動きを 1 回再生して Hub に戻る。今は Hub の 1 本だけ（Idles が空なら Hub を繰り返す）
+        public const string IdleHub = "Idle";
+        public static readonly string[] Idles = new string[0];
 
-        public const string Walk = "KA_Walk01";
-        public const string Grabbed = "KA_Jump01_Start";
-        public const string Falling = "KA_Jump01_Loop";
-        public const string Landing = "KA_Jump01_End";
+        public const string Walk = "Walk";
+        public const string Grabbed = "Grabbed";
+        public const string Falling = "Fall";
+        public const string Landing = "Land";
 
         /// <summary>
         /// 座りの系統。座る動き（Enter）→ Hub（座ったまま。系統の中の動きを選ぶ）→ 立つ動き（Exit）。
@@ -46,14 +55,8 @@ namespace Antem0613.MatieCoreSDK.Editor
 
         public static readonly SitStyle[] SitStyles =
         {
-            new SitStyle
-            {
-                Name = "Sit", Weight = 1f, EnterClip = "KA_Sit_Start", HubClip = "KA_Sit_LookingAround", ExitClip = "KA_Sit_End",
-                Motions = new[] { "KA_Sit_CrossLegged", "KA_Sit_CrossLegs", "KA_Sit_FeelListless", "KA_Sit_LookAtToes", "KA_Sit_SwingingLegs", "KA_Sit_WithBothLegsUp" },
-            },
-            new SitStyle { Name = "SitChair", Weight = 1f / 3f, EnterClip = "KA_Idle10_Sit_Start", HubClip = "KA_Idle10_Sit_Loop", ExitClip = "KA_Idle10_Sit_End", YOffset = -0.07f },
-            new SitStyle { Name = "SitFloor", Weight = 1f / 3f, EnterClip = "KA_Idle46_SitFloor_Start", HubClip = "KA_Idle46_SitFloor_Loop", ExitClip = "KA_Idle46_SitFloor_End", YOffset = -0.07f },
-            new SitStyle { Name = "Seiza", Weight = 1f / 3f, EnterClip = "KA_Idle53_Seiza_Start", HubClip = "KA_Idle53_Seiza_Loop1", ExitClip = "KA_Idle53_Seiza_End", YOffset = -0.07f },
+            // 縁に座って脚を垂らす（地面・ウィンドウの上で共通）
+            new SitStyle { Name = "Sit", Weight = 1f, EnterClip = "Sit_Start", HubClip = "Sit_Loop", ExitClip = "Sit_End" },
         };
     }
 }
