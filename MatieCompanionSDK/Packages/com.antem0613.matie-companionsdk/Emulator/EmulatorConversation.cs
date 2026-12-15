@@ -7,7 +7,9 @@ namespace Antem0613.MatieCompanionSDK.Emulator
     /// <summary>
     /// 会話の模倣（手順書 E-4）。入力欄に入れたテキストを、キャラクターが吹き出しでそのまま返す（オウム返し）。音声は出さない。
     /// 流れはアプリと同じ: 話しかけた（OnTalkedTo）→ 考え中の吹き出し（IsThinking）→ 発話の吹き出し（IsSpeaking）→ 話し終えてから hideDelaySeconds 秒で消す。
-    /// 吹き出しの置き方は、アプリの CharacterSpeechBubbleUI と同じ計算をキャラクターのウィンドウの中のピクセルで行う（docs/sdk-emulator.md）
+    /// 吹き出しの置き方は、アプリの CharacterSpeechBubbleUI と同じ計算をキャラクターのウィンドウの中のピクセルで行う（docs/sdk-emulator.md）。
+    /// 表情は、アプリと同じく話し始めるときに返事の感情（デバッグメニューで選ぶ。<see cref="EmulatorPrefs.ReplyEmotion"/>）にし、吹き出しを消すときに neutral に戻す。
+    /// 口は、音声がないので返事の文字の母音で動かす（<see cref="EmulatorLipSync"/>）
     /// </summary>
     sealed class EmulatorConversation
     {
@@ -20,6 +22,8 @@ namespace Antem0613.MatieCompanionSDK.Emulator
         const float HorizontalScreenMargin = 12f;
         const float EdgeSwitchHysteresis = 36f;
         const float FontSize = 25f;
+        //吹き出しの幅の下限（キャラクターの横が狭くても、この幅までは使って折り返す）
+        const float MinBubbleWidth = 160f;
 
         //エミュレーターだけの値（アプリでは LLM の応答と音声の長さで決まる）
         const float ThinkingSeconds = 1.0f;
@@ -37,6 +41,9 @@ namespace Antem0613.MatieCompanionSDK.Emulator
         Phase _phase;
         float _phaseEndTime;
         string _pendingText;
+        //話している文の、文字ごとの母音（口を閉じる文字は null）と、話し始めた時刻
+        string[] _mouthVowels;
+        float _speakStartTime;
         float _nextLayoutTime;
         //アプリの _lastResolvedHorizontalEdge（既定は Left）
         CompanionBubbleSide _previousSide = CompanionBubbleSide.Left;
@@ -134,6 +141,7 @@ namespace Antem0613.MatieCompanionSDK.Emulator
         {
             _character.FireTrigger(Antem0613.MatieCoreSDK.CompanionAnimatorParameters.OnTalkedTo);
             if (_phase == Phase.Speaking) _character.SetSpeaking(false);
+            _character.SetMouth(0f, null);
             _speech.Hide();
 
             _pendingText = text;
@@ -154,6 +162,9 @@ namespace Antem0613.MatieCompanionSDK.Emulator
                     _thinking.Hide();
                     _speech.Show(_pendingText);
                     _character.SetSpeaking(true);
+                    _character.SetEmotion(CompanionEmotionScores.Single(EmulatorPrefs.ReplyEmotion));
+                    _mouthVowels = BuildMouthVowels(_pendingText);
+                    _speakStartTime = Time.time;
                     _phase = Phase.Speaking;
                     _phaseEndTime = Time.time + Mathf.Max(MinSpeakingSeconds, _pendingText.Length * SpeakingSecondsPerChar);
                     _nextLayoutTime = 0f;
@@ -161,14 +172,18 @@ namespace Antem0613.MatieCompanionSDK.Emulator
                 case Phase.Speaking when Time.time >= _phaseEndTime:
                     //吹き出しは、話し終えてから数えて消す
                     _character.SetSpeaking(false);
+                    _character.SetMouth(0f, null);
                     _phase = Phase.Lingering;
                     _phaseEndTime = Time.time + HideDelaySeconds;
                     break;
                 case Phase.Lingering when Time.time >= _phaseEndTime:
                     _speech.Hide();
+                    _character.SetEmotion(null);
                     _phase = Phase.None;
                     break;
             }
+
+            if (_phase == Phase.Speaking) UpdateMouth();
 
             if (_phase != Phase.None && Time.unscaledTime >= _nextLayoutTime)
             {
@@ -176,9 +191,38 @@ namespace Antem0613.MatieCompanionSDK.Emulator
             }
         }
 
+        static string[] BuildMouthVowels(string text)
+        {
+            var vowels = new string[text?.Length ?? 0];
+            string previous = null;
+            for (int i = 0; i < vowels.Length; i++)
+            {
+                vowels[i] = EmulatorLipSync.VowelOf(text[i], previous, i);
+                previous = vowels[i];
+            }
+            return vowels;
+        }
+
+        /// <summary>1 文字ずつ、母音の口を開いて閉じる（文字の真ん中でいちばん開く）</summary>
+        void UpdateMouth()
+        {
+            if (_mouthVowels == null || _mouthVowels.Length == 0) return;
+
+            float t = (Time.time - _speakStartTime) / SpeakingSecondsPerChar;
+            int index = Mathf.FloorToInt(t);
+            if (index >= _mouthVowels.Length)
+            {
+                _character.SetMouth(0f, null);
+                return;
+            }
+
+            float phase = t - index;
+            _character.SetMouth(0.35f + 0.65f * Mathf.Sin(phase * Mathf.PI), _mouthVowels[index]);
+        }
+
         /// <summary>
         /// 吹き出しを置く（アプリの CharacterSpeechBubbleUI.ApplyEdgeLayout。Character.unity の設定は、置く辺は Left を優先・
-        /// 幅による左右の切り替えあり・右に置くときは背景を反転・edgeOffset と余白は 0）。座標はキャラクターのウィンドウの描画のピクセル（下が 0）。
+        /// 幅による左右の切り替えあり・右に置くときは背景を反転・edgeOffset と余白は 0）。座標はアプリの Canvas のピクセル（下が 0。<see cref="EmulatorCharacter.CanvasSize"/>）。
         /// 吹き出しの基準点があれば、その側の基準点にしっぽの先（吹き出しの右下の角。右置きは反転して左下の角）を合わせる。
         /// なければ、頭の高さに 100 ピクセル四方の基準を置き、左置きは基準の左端をキャラクターの左端に、右置きは基準の右端を右端に合わせて、
         /// 基準の内側の下の角をしっぽの先にする
@@ -189,27 +233,37 @@ namespace Antem0613.MatieCompanionSDK.Emulator
             var bubble = _speech.IsVisible ? _speech : _thinking.IsVisible ? _thinking : null;
             if (bubble == null) return true;
 
-            var size = bubble.Root.layout.size;
-            if (float.IsNaN(size.x) || size.x <= 0f) return false;
-
+            //位置は描画のピクセルで求め、アプリの Canvas のピクセル（吹き出しの層の座標）にする
+            float k = _character.CanvasPerRenderPixel;
+            var canvas = _character.CanvasSize;
             Vector2 leftTip, rightTip;
             bool hasLeft, hasRight;
             if (_character.HasBubbleAnchor)
             {
                 hasLeft = _character.TryGetBubbleTip(CompanionBubbleSide.Left, out leftTip);
                 hasRight = _character.TryGetBubbleTip(CompanionBubbleSide.Right, out rightTip);
+                leftTip *= k;
+                rightTip *= k;
             }
             else
             {
                 if (!_character.TryGetCharacterScreenRect(out var characterRect, out var head)) return true;
-                float bottom = head.y - AnchorSize * 0.5f;
-                leftTip = new Vector2(Mathf.Max(0f, characterRect.xMin) + AnchorSize, bottom);
-                rightTip = new Vector2(Mathf.Min(_character.RenderSize.x, characterRect.xMax) - AnchorSize, bottom);
+                float bottom = head.y * k - AnchorSize * 0.5f;
+                leftTip = new Vector2(Mathf.Max(0f, characterRect.xMin * k) + AnchorSize, bottom);
+                rightTip = new Vector2(Mathf.Min(canvas.x, characterRect.xMax * k) - AnchorSize, bottom);
                 hasLeft = hasRight = true;
             }
             if (!hasLeft && !hasRight) return true;
 
-            float screenWidth = _character.RenderSize.x;
+            float screenWidth = canvas.x;
+
+            //幅はウィンドウの中でキャラクターの横に入るまで。長い文は折り返す。上限を変えたら、大きさが決まる次のフレームで置く
+            float maxWidth = EmulatorRules.MaxBubbleWidth(hasLeft, Mathf.Max(0f, leftTip.x), hasRight, Mathf.Max(0f, screenWidth - rightTip.x),
+                HorizontalScreenMargin, MinBubbleWidth, screenWidth);
+            if (bubble.SetMaxWidth(maxWidth)) return false;
+
+            var size = bubble.Root.layout.size;
+            if (float.IsNaN(size.x) || size.x <= 0f) return false;
             var side = CompanionBubblePlacement.Resolve(hasLeft, hasRight,
                 Mathf.Max(0f, leftTip.x), Mathf.Max(0f, screenWidth - rightTip.x),
                 size.x + HorizontalScreenMargin, EdgeSwitchHysteresis, _previousSide);
@@ -219,7 +273,7 @@ namespace Antem0613.MatieCompanionSDK.Emulator
 
             //描画のピクセル（下が 0）から、要素の座標（上が 0）へ
             bubble.Root.style.left = right ? tip.x : tip.x - size.x;
-            bubble.Root.style.top = _character.RenderSize.y - (tip.y + size.y);
+            bubble.Root.style.top = canvas.y - (tip.y + size.y);
             bubble.SetFlipped(right);
             bubble.Root.style.visibility = Visibility.Visible;
             return true;
@@ -228,7 +282,7 @@ namespace Antem0613.MatieCompanionSDK.Emulator
         /// <summary>
         /// 吹き出しの見た目（アプリの Say・Thought のプレハブの値）。
         /// 背景は 9 スライスの画像（Image の Pixels Per Unit Multiplier 1.5 = スライスを 1/1.5 倍）、影は TrueShadow（黒 60%・下へ 5 ピクセル）、
-        /// 文字は M+ の 25 ポイントで折り返さない（TMP の推奨の幅は 1 行の幅のため、吹き出しは横に伸びる）
+        /// 文字は M+ の 25 ポイント。吹き出しは文の 1 行の幅に広がり、ウィンドウの中でキャラクターの横に入る幅（<see cref="EmulatorRules.MaxBubbleWidth"/>）を超えると折り返す
         /// </summary>
         sealed class BubbleLook
         {
@@ -310,7 +364,7 @@ namespace Antem0613.MatieCompanionSDK.Emulator
                 _text = new Label { pickingMode = PickingMode.Ignore };
                 _text.style.color = Color.black;
                 _text.style.fontSize = FontSize;
-                _text.style.whiteSpace = WhiteSpace.NoWrap;
+                _text.style.whiteSpace = WhiteSpace.Normal;
                 _text.style.unityTextAlign = TextAnchor.MiddleLeft;
                 var font = EmulatorBubbleAssets.Font;
                 if (font != null) _text.style.unityFontDefinition = FontDefinition.FromFont(font);
@@ -331,6 +385,15 @@ namespace Antem0613.MatieCompanionSDK.Emulator
                 _background.style.scale = new Scale(new Vector3(flipped ? -1f : 1f, 1f, 1f));
                 _text.style.paddingLeft = flipped ? _textMargin.z : _textMargin.x;
                 _text.style.paddingRight = flipped ? _textMargin.x : _textMargin.z;
+            }
+
+            /// <summary>幅の上限を変える。変えたら true（大きさは次のレイアウトで決まる）</summary>
+            public bool SetMaxWidth(float maxWidth)
+            {
+                var current = Root.style.maxWidth;
+                if (current.keyword == StyleKeyword.Undefined && Mathf.Abs(current.value.value - maxWidth) < 0.5f) return false;
+                Root.style.maxWidth = maxWidth;
+                return true;
             }
 
             static VisualElement Fill(VisualElement element)

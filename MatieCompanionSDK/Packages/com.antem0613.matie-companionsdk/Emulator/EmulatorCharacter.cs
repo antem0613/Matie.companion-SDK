@@ -82,7 +82,8 @@ namespace Antem0613.MatieCompanionSDK.Emulator
         Label _status;
         EmulatorDebugMenu _debugMenu;
         EmulatorConversation _conversation;
-        //吹き出しを置く層。キャラクターのウィンドウの描画のピクセルで置き、ウィンドウの大きさに引き伸ばす（アプリの Canvas と同じ）
+        //吹き出しを置く層。アプリの Canvas と同じ大きさ（起動時のウィンドウの大きさのピクセル）で置き、ウィンドウの大きさに引き伸ばす。
+        //描画の解像度はアプリの windowSizeRatio 倍なので、描画のピクセルで置くと文字や余白がウィンドウに対してアプリより大きくなる
         VisualElement _bubbleLayer;
         bool _isSpeaking;
         bool _isThinking;
@@ -141,6 +142,12 @@ namespace Antem0613.MatieCompanionSDK.Emulator
         /// <summary>揺れモノ（アプリと同じ計算。揺れモノがなければ null）</summary>
         CompanionSpringBoneRunner _springRunner;
 
+        /// <summary>表情とリップシンク（アプリと同じ計算。設定がなければ null）</summary>
+        CompanionFaceRunner _faceRunner;
+
+        /// <summary>表情とリップシンクの設定があるか</summary>
+        public bool HasFace => _faceRunner != null;
+
         /// <summary>クリックの当たり判定からエフェクトを除く（アプリと同じ）。初めて判定するときに作る</summary>
         CompanionEffectHitTest _effectHitTest;
         public float Scale => _scale;
@@ -188,6 +195,7 @@ namespace Antem0613.MatieCompanionSDK.Emulator
             _feet = new Vector2(_desktop.ScreenSize.x * 0.5f, _desktop.ScreenSize.y * 0.25f);
 
             SetupSpringBones();
+            SetupFace();
 
             InitializeStartupState();
             CharacterAnimationHosts.Register(this);
@@ -730,6 +738,33 @@ namespace Antem0613.MatieCompanionSDK.Emulator
             foreach (var warning in warnings) Debug.LogWarning($"[CompanionEmulator] spring bone: {warning}");
         }
 
+        /// <summary>表情とリップシンクを組み立てる（アプリの CompanionCharacter と同じ）</summary>
+        void SetupFace()
+        {
+            var face = CharacterData?.face;
+            if (face == null || (!face.HasExpressions && !face.HasLipSync)) return;
+
+            var warnings = new System.Collections.Generic.List<string>();
+            _faceRunner = _model.gameObject.AddComponent<CompanionFaceRunner>();
+            _faceRunner.Initialize(face, _animator, warnings);
+            foreach (var warning in warnings) Debug.LogWarning($"[CompanionEmulator] face: {warning}");
+        }
+
+        /// <summary>表情を感情の強さにする（null なら neutral に戻す）</summary>
+        public void SetEmotion(CompanionEmotionScores scores) => _faceRunner?.SetEmotion(scores);
+
+        /// <summary>口の形を、声の大きさ（0〜1）と 1 つの母音にする。母音が null なら口を閉じる</summary>
+        public void SetMouth(float volume, string phoneme)
+        {
+            if (_faceRunner == null) return;
+            if (phoneme == null)
+            {
+                _faceRunner.StopLipSync();
+                return;
+            }
+            _faceRunner.SetLipSync(volume, new[] { new System.Collections.Generic.KeyValuePair<string, float>(phoneme, 1f) });
+        }
+
         /// <summary>ウィンドウの移動（画面のピクセル。下が正）を、キャラクターが動いたのと同じワールドの移動にする</summary>
         Vector3 WindowMovementToWorld(float deltaX, float deltaY)
         {
@@ -830,10 +865,10 @@ namespace Antem0613.MatieCompanionSDK.Emulator
             _windowElement.style.height = rect.height;
             _windowElement.ShowFrame(EmulatorPrefs.ShowCharacterWindow);
 
-            var render = RenderSize;
-            _bubbleLayer.style.width = render.x;
-            _bubbleLayer.style.height = render.y;
-            _bubbleLayer.style.scale = new Scale(new Vector3(rect.width / Mathf.Max(1f, render.x), rect.height / Mathf.Max(1f, render.y), 1f));
+            var canvas = CanvasSize;
+            _bubbleLayer.style.width = canvas.x;
+            _bubbleLayer.style.height = canvas.y;
+            _bubbleLayer.style.scale = new Scale(new Vector3(rect.width / Mathf.Max(1f, canvas.x), rect.height / Mathf.Max(1f, canvas.y), 1f));
 
             string surface = _isDragging ? "掴まれ" : _isFalling ? "落下" : _isOnWindow ? "ウィンドウの上" : _surface == EmulatorSurface.Taskbar ? "タスクバーの上" : "-";
             _status.text = $"行動: {_currentAction}　場所: {surface}　拡大率: {_scale:0.0}\n" +
@@ -926,6 +961,14 @@ namespace Antem0613.MatieCompanionSDK.Emulator
 
         /// <summary>キャラクターのウィンドウの描画の大きさ（ピクセル。アプリの Screen.width・height）</summary>
         internal Vector2 RenderSize => _renderTexture != null ? new Vector2(_renderTexture.width, _renderTexture.height) : Vector2.one;
+
+        /// <summary>
+        /// アプリの Canvas の大きさ（ピクセル。アプリの Screen.width・height = 起動時のウィンドウの大きさ）。吹き出しはこの座標で置く。
+        /// 描画のピクセルにこの比（<see cref="CanvasPerRenderPixel"/>）を掛けると Canvas のピクセルになる
+        /// </summary>
+        internal Vector2 CanvasSize => StartupWindowSize;
+
+        internal float CanvasPerRenderPixel => RenderSize.x > 0f ? CanvasSize.x / RenderSize.x : 1f;
 
         /// <summary>キャラクターに吹き出しの基準点の設定（SpeechBubbleAnchor）があるか</summary>
         internal bool HasBubbleAnchor => CharacterData?.speechBubbleAnchor != null && CharacterData.speechBubbleAnchor.enabled;

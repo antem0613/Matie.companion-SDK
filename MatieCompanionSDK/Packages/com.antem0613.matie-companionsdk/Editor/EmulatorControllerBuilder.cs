@@ -35,7 +35,8 @@ static class EmulatorControllerBuilder
         EnsureFolder();
         string path = $"{Folder}/{character.name}_emulator.controller";
         bool isHumanoid = animator.avatar != null && animator.avatar.isHuman;
-        var result = CompanionControllerMerger.Build(character.GetComponent<CompanionAnimationSettings>(), isHumanoid, path);
+        var face = CompanionFaceTools.Find(character.gameObject);
+        var result = CompanionControllerMerger.Build(character.GetComponent<CompanionAnimationSettings>(), isHumanoid, path, face != null ? face.ExpressionClips() : null);
         if (result.Controller == null) return;
 
         //エクスポートで止まるエラーも、エミュレーターでは注意として出して動かす（確認しながら直せるように）

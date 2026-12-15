@@ -108,4 +108,16 @@ class EmulatorRulesTests
         Assert.AreEqual(new Vector2(2000f, 2160f), EmulatorRules.CharacterWindowSize(startup, 1f));
         Assert.AreEqual(new Vector2(500f, 540f), EmulatorRules.CharacterWindowSize(startup, 0.25f));
     }
+
+    [Test]
+    public void MaxBubbleWidth_IsTheWiderSideMinusTheMargin_WithinTheWindow()
+    {
+        //広い側（右 500）から余白 12 を引く
+        Assert.AreEqual(488f, EmulatorRules.MaxBubbleWidth(true, 300f, true, 500f, 12f, 160f, 1000f), 1e-4f);
+        //置けない側は数えない
+        Assert.AreEqual(288f, EmulatorRules.MaxBubbleWidth(true, 300f, false, 500f, 12f, 160f, 1000f), 1e-4f);
+        //狭いときは下限まで、下限がウィンドウより広ければウィンドウの幅まで
+        Assert.AreEqual(160f, EmulatorRules.MaxBubbleWidth(true, 50f, true, 80f, 12f, 160f, 1000f), 1e-4f);
+        Assert.AreEqual(120f, EmulatorRules.MaxBubbleWidth(true, 50f, true, 80f, 12f, 160f, 120f), 1e-4f);
+    }
 }

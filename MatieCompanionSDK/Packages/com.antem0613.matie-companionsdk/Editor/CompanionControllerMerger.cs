@@ -19,15 +19,21 @@ public static class CompanionControllerMerger
 
     /// <summary>
     /// outputPath にマージしたコントローラーを作る。settings が null ならすべて既定の中身。
+    /// emotionClips（感情の名前 → 表情のクリップ。<see cref="CompanionFace.ExpressionClips"/>）があれば、いちばん上に表情のレイヤーを足す（spec/sdk.md §2.8）。
     /// Generic のキャラクター（isHumanoid が false）では、既定の中身にクリップを入れない（Humanoid 用のクリップは動かないため）。
     /// 見つかった問題は result.Issues に入る（エラーがあればエクスポートしない）
     /// </summary>
-    public static CompanionControllerBuilder.Result Build(CompanionAnimationSettings settings, bool isHumanoid, string outputPath)
+    public static CompanionControllerBuilder.Result Build(CompanionAnimationSettings settings, bool isHumanoid, string outputPath,
+        IDictionary<string, AnimationClip> emotionClips = null)
     {
         var builderSettings = new CompanionControllerBuilder.Settings
         {
             FindClip = isHumanoid ? (System.Func<string, AnimationClip>)FindClip : _ => null,
         };
+        if (emotionClips != null)
+        {
+            foreach (var pair in emotionClips) builderSettings.EmotionClips[pair.Key] = pair.Value;
+        }
 
         var issues = new List<CharacterPackageIssue>();
         var noMotionSlots = new List<string>();

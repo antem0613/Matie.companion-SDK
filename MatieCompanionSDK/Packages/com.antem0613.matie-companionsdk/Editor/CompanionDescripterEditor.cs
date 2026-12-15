@@ -1,9 +1,10 @@
 using System.Linq;
+using Antem0613.MatieCoreSDK;
 using UnityEditor;
 using UnityEngine;
 
 /// <summary>
-/// CompanionDescripter のインスペクター。いつもの項目の下に、吹き出しの基準点（DesktopAgent の spec/sdk.md §2.7）の設定を出す。
+/// CompanionDescripter のインスペクター。いつもの項目の下に、吹き出しの基準点（DesktopAgent の spec/sdk.md §2.7）と、表情とリップシンク（§2.8）の設定を出す。
 /// 基準点の値は、ルートの下の <see cref="SpeechBubbleAnchor"/> のオブジェクトの位置そのもの（ここではそのオブジェクトを作る・消す・動かす）。
 /// このコンポーネントを選んでいる間は、シーンビューに左右の基準点を動かすハンドルを出す
 /// </summary>
@@ -12,6 +13,7 @@ public class CompanionDescripterEditor : Editor
 {
     static readonly Color HandleColor = new Color(0.3f, 0.75f, 1f, 1f);
     static bool s_bubbleFoldout = true;
+    static bool s_faceFoldout = true;
 
     public override void OnInspectorGUI()
     {
@@ -27,6 +29,48 @@ public class CompanionDescripterEditor : Editor
             DrawBubbleAnchors(root);
         }
         EditorGUILayout.EndFoldoutHeaderGroup();
+
+        EditorGUILayout.Space();
+        s_faceFoldout = EditorGUILayout.BeginFoldoutHeaderGroup(s_faceFoldout, "表情とリップシンク");
+        if (s_faceFoldout)
+        {
+            DrawFace(root);
+        }
+        EditorGUILayout.EndFoldoutHeaderGroup();
+    }
+
+    void DrawFace(GameObject root)
+    {
+        EditorGUILayout.HelpBox(
+            "エージェントの応答の感情（neutral・happy・angry・sad・relaxed・surprised）で表情を、話している声の母音（A・I・U・E・O）で口の形を出します。\n" +
+            "表情は感情ごとのアニメーションクリップです（ループ再生し、感情の強さで混ぜます。シェイプキー以外も動かせます）。CompanionFace で選んでください。\n" +
+            "「セットアップ」で表情とリップシンクの設定（CompanionFace）を付け、口の形のシェイプキーを名前から割り当てます（VRChat・VRoid・MMD などの名前）。",
+            MessageType.None);
+
+        var face = CompanionFaceTools.Find(root);
+        var (expressions, mouths) = CompanionFaceTools.CountAssigned(face);
+        string state = face == null
+            ? "表情とリップシンクの設定がありません（表情も口も動きません）。"
+            : expressions + mouths == 0
+                ? "表情のクリップも口の形のシェイプキーもまだありません。口の形はセットアップで名前から探します。"
+                : null;
+        if (state != null) EditorGUILayout.HelpBox(state, MessageType.Info);
+
+        if (GUILayout.Button(face == null ? "セットアップ" : "空いているところを名前から割り当てる", GUILayout.Height(state != null ? 28f : 20f)))
+        {
+            var result = CompanionFaceTools.Setup(root);
+            EditorGUIUtility.PingObject(result);
+            GUIUtility.ExitGUI();
+        }
+
+        if (face == null) return;
+
+        using (new EditorGUI.DisabledScope(true))
+        {
+            EditorGUILayout.ObjectField("設定", face, typeof(CompanionFace), true);
+        }
+        EditorGUILayout.LabelField("表情のクリップ", $"{expressions} / {CompanionEmotions.All.Length}（{string.Join("・", CompanionEmotions.All.Where(e => face.GetExpression(e) != null))}）");
+        EditorGUILayout.LabelField("口の形", $"{mouths} / {CompanionLipSyncPhonemes.All.Length}（{string.Join("・", CompanionLipSyncPhonemes.All.Where(p => face.GetMouth(p).shapes.Any(s => s != null && s.renderer != null)))}）");
     }
 
     void DrawBubbleAnchors(GameObject root)

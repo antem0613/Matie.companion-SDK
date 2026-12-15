@@ -7,7 +7,7 @@ namespace Antem0613.MatieCompanionSDK.Emulator
 {
     /// <summary>
     /// キャラクターを右クリックしたときのデバッグ用のメニュー（アプリでは設定ダイアログを開くところ。手順書 E-3・E-5）。
-    /// 行動の強制、トリガーの発火、アプリが設定するパラメーター（話している・考えている・エージェントの作業内容）の切り替えができる
+    /// 行動の強制、トリガーの発火、アプリが設定するパラメーター（話している・考えている・エージェントの作業内容）の切り替え、返事の感情（表情）の選択ができる
     /// </summary>
     sealed class EmulatorDebugMenu
     {
@@ -113,6 +113,17 @@ namespace Antem0613.MatieCompanionSDK.Emulator
             AddItem($"IsThinking: {OnOff(_character.IsThinking)}", () => _character.SetThinking(!_character.IsThinking), _character.IsThinking);
             AddStepper($"AgentActivity: {_character.AgentActivity}", () => _character.SetAgentActivity(Mathf.Max(0, _character.AgentActivity - 1)),
                 () => _character.SetAgentActivity(_character.AgentActivity + 1));
+
+            AddHeading(_character.HasFace ? "返事の感情（表情）" : "返事の感情（表情の設定なし）");
+            foreach (var emotion in CompanionEmotions.All)
+            {
+                //選んだら、次の返事を待たずにその表情を見せる（次の返事が終わると neutral に戻る）
+                AddItem(emotion, () =>
+                {
+                    EmulatorPrefs.ReplyEmotion = emotion;
+                    _character.SetEmotion(CompanionEmotionScores.Single(emotion));
+                }, EmulatorPrefs.ReplyEmotion == emotion);
+            }
 
             AddHeading("表示");
             AddItem("拡大率を 1 に戻す", () => _character.SetScale(1f), false);
