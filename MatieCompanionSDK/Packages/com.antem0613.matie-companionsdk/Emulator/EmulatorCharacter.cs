@@ -895,6 +895,21 @@ namespace Antem0613.MatieCompanionSDK.Emulator
         internal Vector2 RenderSize => _renderTexture != null ? new Vector2(_renderTexture.width, _renderTexture.height) : Vector2.one;
 
         /// <summary>
+        /// 吹き出しの基準の位置（アプリの CharacterSpeechBubbleUI.TryGetCharacterAnchorWorldPosition）。
+        /// 基準点の設定（SpeechBubbleAnchor）があればそれ、なければ Humanoid の Head ボーン → 名前で探す → ルートの最初の子
+        /// </summary>
+        Vector3 GetBubbleAnchorWorldPosition()
+        {
+            var anchor = CharacterData?.speechBubbleAnchor;
+            if (anchor != null && anchor.enabled) return anchor.GetWorldPosition(_model);
+
+            Transform headBone = _animator != null && _animator.isHuman ? _animator.GetBoneTransform(HumanBodyBones.Head) : null;
+            if (headBone == null) headBone = FindChild(_model, "Head");
+            if (headBone == null) headBone = _model.childCount > 0 ? _model.GetChild(0) : _model;
+            return headBone.position;
+        }
+
+        /// <summary>
         /// キャラクターの描かれた範囲と、頭の位置（描画のピクセル。下が 0）。アプリの CharacterSpeechBubbleUI.TryGetCharacterScreenRect と同じ計算
         /// </summary>
         internal bool TryGetCharacterScreenRect(out Rect screenRect, out Vector2 head)
@@ -914,11 +929,7 @@ namespace Antem0613.MatieCompanionSDK.Emulator
             }
             if (!hasBounds) return false;
 
-            Transform headBone = _animator != null && _animator.isHuman ? _animator.GetBoneTransform(HumanBodyBones.Head) : null;
-            if (headBone == null) headBone = FindChild(_model, "Head");
-            if (headBone == null) headBone = _model.childCount > 0 ? _model.GetChild(0) : _model;
-
-            var headScreen = _camera.WorldToScreenPoint(headBone.position);
+            var headScreen = _camera.WorldToScreenPoint(GetBubbleAnchorWorldPosition());
             if (headScreen.z <= 0f) return false;
             head = headScreen;
 

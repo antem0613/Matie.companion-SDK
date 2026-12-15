@@ -61,6 +61,8 @@ namespace Antem0613.MatieCoreSDK
         public const string WarnNoGreetings = "SDK-WARN-016";
         /// <summary>設定が指すオブジェクトを、パスで一意に表せない（同じ名前の兄弟がある。アプリでは別のものを指しうる）</summary>
         public const string WarnAmbiguousObjectPath = "SDK-WARN-017";
+        /// <summary>吹き出しの基準点が複数ある（ヒエラルキーで最初のものを使う）</summary>
+        public const string WarnMultipleSpeechBubbleAnchors = "SDK-WARN-018";
     }
 
     /// <summary>検証で見つかった問題 1 件。</summary>

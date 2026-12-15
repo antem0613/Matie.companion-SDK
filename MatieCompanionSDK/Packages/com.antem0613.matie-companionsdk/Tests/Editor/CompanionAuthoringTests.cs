@@ -126,6 +126,54 @@ namespace Antem0613.MatieCompanionSDK.Editor.Tests
             Assert.IsFalse(CompanionScriptPolicy.IsAllowedPackage(null));
         }
 
+        // --- 吹き出しの基準点（spec/sdk.md §2.7） ---
+
+        [Test]
+        public void SpeechBubbleAnchor_WritesOffsetInRootLocalSpace()
+        {
+            //ルートの回転・スケールはオフセットに含めない（正面を向いた状態でのオフセット）
+            _root.transform.SetPositionAndRotation(new Vector3(3f, 1f, -2f), Quaternion.Euler(0f, 90f, 0f));
+            _root.transform.localScale = Vector3.one * 2f;
+            _head.localPosition = Vector3.zero;
+            var anchor = Child(_head, "Anchor");
+            anchor.localPosition = new Vector3(0.1f, 1.5f, 0.2f);
+            anchor.gameObject.AddComponent<SpeechBubbleAnchor>();
+            var data = new CompanionCharacterData();
+            var issues = new List<CharacterPackageIssue>();
+
+            CompanionAuthoring.WriteAll(_root, data, issues);
+
+            Assert.IsTrue(data.speechBubbleAnchor.enabled);
+            Assert.That(Vector3.Distance(new Vector3(0.1f, 1.5f, 0.2f), data.speechBubbleAnchor.offset), Is.LessThan(1e-4f));
+            CollectionAssert.IsEmpty(issues);
+        }
+
+        [Test]
+        public void SpeechBubbleAnchor_SecondOneIsAWarningAndIgnored()
+        {
+            var first = Child(_root.transform, "First");
+            first.localPosition = Vector3.up;
+            first.gameObject.AddComponent<SpeechBubbleAnchor>();
+            var second = Child(_root.transform, "Second");
+            second.localPosition = Vector3.up * 2f;
+            second.gameObject.AddComponent<SpeechBubbleAnchor>();
+            var data = new CompanionCharacterData();
+            var issues = new List<CharacterPackageIssue>();
+
+            CompanionAuthoring.WriteAll(_root, data, issues);
+
+            Assert.AreEqual(Vector3.up, data.speechBubbleAnchor.offset);
+            CollectionAssert.AreEqual(new[] { CharacterPackageErrorCodes.WarnMultipleSpeechBubbleAnchors }, Codes(issues));
+        }
+
+        [Test]
+        public void SpeechBubbleAnchor_IsRemovedAtExport()
+        {
+            Child(_root.transform, "Anchor").gameObject.AddComponent<SpeechBubbleAnchor>();
+            Assert.AreEqual(1, CompanionAuthoring.RemoveAll(_root));
+            Assert.IsNull(_root.GetComponentInChildren<SpeechBubbleAnchor>(true));
+        }
+
         [Test]
         public void IsAllowed_AuthoringComponentsAreAllowed()
         {

@@ -1748,6 +1748,7 @@ public class CompanionSDK_Exporter : EditorWindow
             CharacterPackageErrorCodes.CharUnsupportedScript => "アプリにないスクリプトが付いています（アプリでは Missing Script になります）。取り除いてください",
             CharacterPackageErrorCodes.CharReferenceOutside => "設定が、キャラクターの外のオブジェクトを指しています",
             CharacterPackageErrorCodes.WarnAmbiguousObjectPath => "設定が指すオブジェクトと同じ名前の兄弟があります（アプリでは別のオブジェクトを指すことがあります）。名前を変えてください",
+            CharacterPackageErrorCodes.WarnMultipleSpeechBubbleAnchors => "吹き出しの基準点が複数あります（ヒエラルキーで最初のものを使います）",
             _ => null,
         };
         if (summary == null) return DescribeAnimationIssue(issue);
