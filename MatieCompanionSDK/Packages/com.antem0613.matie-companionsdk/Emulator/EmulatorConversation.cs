@@ -16,6 +16,8 @@ namespace Antem0613.MatieCompanionSDK.Emulator
         const float HideDelaySeconds = 3f;
         const float LayoutIntervalSeconds = 0.2f;
         const float AnchorSize = 100f;
+        const float HorizontalScreenMargin = 12f;
+        const float EdgeSwitchHysteresis = 36f;
         const float FontSize = 25f;
 
         //エミュレーターだけの値（アプリでは LLM の応答と音声の長さで決まる）
@@ -35,6 +37,8 @@ namespace Antem0613.MatieCompanionSDK.Emulator
         float _phaseEndTime;
         string _pendingText;
         float _nextLayoutTime;
+        //アプリの _lastResolvedHorizontalEdge（既定は Left）
+        bool _preferRight;
 
         public EmulatorConversation(EmulatorDesktop desktop, EmulatorCharacter character, VisualElement bubbleLayer)
         {
@@ -172,10 +176,11 @@ namespace Antem0613.MatieCompanionSDK.Emulator
         }
 
         /// <summary>
-        /// 吹き出しを置く（アプリの CharacterSpeechBubbleUI.ApplyEdgeLayout。Character.unity の設定は、置く辺が Left 固定・
-        /// 幅による左右の切り替えなし・背景の反転なし・edgeOffset と余白は 0）。
-        /// 座標はキャラクターのウィンドウの描画のピクセル（下が 0）。基準点の高さの 100 ピクセル四方の基準の左端をキャラクターの左端に合わせ、
-        /// 吹き出しは基準の右下の角から左上へ伸ばす（しっぽは画像のとおり右下）
+        /// 吹き出しを置く（アプリの CharacterSpeechBubbleUI.ApplyEdgeLayout。Character.unity の設定は、置く辺は Left を優先・
+        /// 幅による左右の切り替えあり・右に置くときは背景を反転・edgeOffset と余白は 0）。
+        /// 座標はキャラクターのウィンドウの描画のピクセル（下が 0）。基準点の高さに 100 ピクセル四方の基準を置き、
+        /// 左置きは基準の左端をキャラクターの左端に合わせて、吹き出しを基準の右下の角から左上へ伸ばす（しっぽは右下）。
+        /// 右置きは左右対称で、基準の右端をキャラクターの右端に合わせ、基準の左下の角から右上へ伸ばす（反転して、しっぽは左下）
         /// </summary>
         /// <returns>置けたか（出したばかりで大きさがまだ決まっていなければ false。次のフレームでやり直す）</returns>
         bool Layout()
@@ -187,14 +192,41 @@ namespace Antem0613.MatieCompanionSDK.Emulator
             var size = bubble.Root.layout.size;
             if (float.IsNaN(size.x) || size.x <= 0f) return false;
 
+            float screenWidth = _character.RenderSize.x;
+            ComputeHorizontalSpaces(characterRect, screenWidth, out float leftSpace, out float rightSpace);
+            bool right = ResolveRight(leftSpace, rightSpace, size.x);
             float anchorBottom = head.y - AnchorSize * 0.5f;
-            float right = Mathf.Max(0f, characterRect.xMin) + AnchorSize;
 
             //描画のピクセル（下が 0）から、要素の座標（上が 0）へ
-            bubble.Root.style.left = right - size.x;
+            bubble.Root.style.left = right ? screenWidth - rightSpace : leftSpace - size.x;
+            bubble.SetFlipped(right);
             bubble.Root.style.top = _character.RenderSize.y - (anchorBottom + size.y);
             bubble.Root.style.visibility = Visibility.Visible;
             return true;
+        }
+
+        /// <summary>左右それぞれに置いたとき、しっぽの角から外へ伸びられる幅（アプリの ComputeHorizontalSpaces）</summary>
+        static void ComputeHorizontalSpaces(Rect characterRect, float screenWidth, out float leftSpace, out float rightSpace)
+        {
+            leftSpace = Mathf.Max(0f, characterRect.xMin) + AnchorSize;
+            float rightCorner = Mathf.Min(screenWidth, characterRect.xMax) - AnchorSize;
+            rightSpace = Mathf.Max(0f, screenWidth - rightCorner);
+        }
+
+        /// <summary>右に置くか（アプリの ResolveEdgeByCurrentBubbleWidth。両方に入るなら前と同じ側、どちらにも入らなければ広い側へ切り替えの幅つきで）</summary>
+        bool ResolveRight(float leftSpace, float rightSpace, float bubbleWidth)
+        {
+            float required = bubbleWidth + HorizontalScreenMargin;
+            bool canRight = rightSpace >= required;
+            bool canLeft = leftSpace >= required;
+
+            if (canRight && !canLeft) return _preferRight = true;
+            if (canLeft && !canRight) return _preferRight = false;
+            if (canLeft) return _preferRight;
+
+            float diff = rightSpace - leftSpace;
+            if (_preferRight) return _preferRight = diff > -EdgeSwitchHysteresis;
+            return _preferRight = diff >= EdgeSwitchHysteresis;
         }
 
         /// <summary>
@@ -238,6 +270,8 @@ namespace Antem0613.MatieCompanionSDK.Emulator
             static readonly Color ShadowColor = new Color(0f, 0f, 0f, 0.6f);
 
             readonly Label _text;
+            readonly VisualElement _background;
+            readonly Vector4 _textMargin;
 
             public VisualElement Root { get; }
             public bool IsVisible => Root.style.display == DisplayStyle.Flex;
@@ -250,8 +284,8 @@ namespace Antem0613.MatieCompanionSDK.Emulator
                 Root.style.minHeight = look.MinHeight;
                 Root.style.justifyContent = Justify.Center;
 
-                //背景（影・本体・飾り）
-                var background = Fill(new VisualElement { pickingMode = PickingMode.Ignore });
+                //背景（影・本体・飾り）。右に置くときは真ん中を軸に左右反転する
+                var background = _background = Fill(new VisualElement { pickingMode = PickingMode.Ignore });
                 Root.Add(background);
 
                 var sprite = EmulatorBubbleAssets.LoadSprite(look.Sprite);
@@ -288,11 +322,19 @@ namespace Antem0613.MatieCompanionSDK.Emulator
                 _text.style.marginRight = 0;
                 _text.style.marginTop = 0;
                 _text.style.marginBottom = 0;
-                _text.style.paddingLeft = look.TextMargin.x;
+                _textMargin = look.TextMargin;
                 _text.style.paddingTop = look.TextMargin.y;
-                _text.style.paddingRight = look.TextMargin.z;
                 _text.style.paddingBottom = look.TextMargin.w;
                 Root.Add(_text);
+                SetFlipped(false);
+            }
+
+            /// <summary>背景を左右反転し、文字の左右の余白も入れ替える（文字は反転しない。アプリの FlipTextMargin）</summary>
+            public void SetFlipped(bool flipped)
+            {
+                _background.style.scale = new Scale(new Vector3(flipped ? -1f : 1f, 1f, 1f));
+                _text.style.paddingLeft = flipped ? _textMargin.z : _textMargin.x;
+                _text.style.paddingRight = flipped ? _textMargin.x : _textMargin.z;
             }
 
             static VisualElement Fill(VisualElement element)
