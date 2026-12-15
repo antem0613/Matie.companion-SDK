@@ -71,6 +71,10 @@ namespace Antem0613.MatieCoreSDK
         public const string WarnEffectNotFound = "SDK-WARN-021";
         /// <summary>エフェクトが最初から再生される（アクティブで、Play On Awake の ParticleSystem がある）</summary>
         public const string WarnEffectPlaysOnAwake = "SDK-WARN-022";
+        /// <summary>表情・口の形のシェイプキーが見つからない（メッシュにその名前のシェイプキーがない。その指定は使わない）</summary>
+        public const string WarnBlendShapeNotFound = "SDK-WARN-023";
+        /// <summary>表情とリップシンクの設定（CompanionFace）が複数ある（ヒエラルキーで最初のものを使う）</summary>
+        public const string WarnMultipleFaces = "SDK-WARN-024";
     }
 
     /// <summary>検証で見つかった問題 1 件。</summary>

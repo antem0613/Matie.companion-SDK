@@ -7,7 +7,7 @@ namespace Antem0613.MatieCoreSDK
     public static class CoreSdkInfo
     {
         public const string PackageName = "com.antem0613.matie-coresdk";
-        public const string Version = "0.4.6";
+        public const string Version = "0.4.7";
     }
 
     /// <summary>

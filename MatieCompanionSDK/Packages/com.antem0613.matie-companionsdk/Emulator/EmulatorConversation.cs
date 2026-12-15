@@ -7,7 +7,9 @@ namespace Antem0613.MatieCompanionSDK.Emulator
     /// <summary>
     /// 会話の模倣（手順書 E-4）。入力欄に入れたテキストを、キャラクターが吹き出しでそのまま返す（オウム返し）。音声は出さない。
     /// 流れはアプリと同じ: 話しかけた（OnTalkedTo）→ 考え中の吹き出し（IsThinking）→ 発話の吹き出し（IsSpeaking）→ 話し終えてから hideDelaySeconds 秒で消す。
-    /// 吹き出しの置き方は、アプリの CharacterSpeechBubbleUI と同じ計算をキャラクターのウィンドウの中のピクセルで行う（docs/sdk-emulator.md）
+    /// 吹き出しの置き方は、アプリの CharacterSpeechBubbleUI と同じ計算をキャラクターのウィンドウの中のピクセルで行う（docs/sdk-emulator.md）。
+    /// 表情は、アプリと同じく話し始めるときに返事の感情（デバッグメニューで選ぶ。<see cref="EmulatorPrefs.ReplyEmotion"/>）にし、吹き出しを消すときに neutral に戻す。
+    /// 口は、音声がないので返事の文字の母音で動かす（<see cref="EmulatorLipSync"/>）
     /// </summary>
     sealed class EmulatorConversation
     {
@@ -37,6 +39,9 @@ namespace Antem0613.MatieCompanionSDK.Emulator
         Phase _phase;
         float _phaseEndTime;
         string _pendingText;
+        //話している文の、文字ごとの母音（口を閉じる文字は null）と、話し始めた時刻
+        string[] _mouthVowels;
+        float _speakStartTime;
         float _nextLayoutTime;
         //アプリの _lastResolvedHorizontalEdge（既定は Left）
         CompanionBubbleSide _previousSide = CompanionBubbleSide.Left;
@@ -134,6 +139,7 @@ namespace Antem0613.MatieCompanionSDK.Emulator
         {
             _character.FireTrigger(Antem0613.MatieCoreSDK.CompanionAnimatorParameters.OnTalkedTo);
             if (_phase == Phase.Speaking) _character.SetSpeaking(false);
+            _character.SetMouth(0f, null);
             _speech.Hide();
 
             _pendingText = text;
@@ -154,6 +160,9 @@ namespace Antem0613.MatieCompanionSDK.Emulator
                     _thinking.Hide();
                     _speech.Show(_pendingText);
                     _character.SetSpeaking(true);
+                    _character.SetEmotion(CompanionEmotionScores.Single(EmulatorPrefs.ReplyEmotion));
+                    _mouthVowels = BuildMouthVowels(_pendingText);
+                    _speakStartTime = Time.time;
                     _phase = Phase.Speaking;
                     _phaseEndTime = Time.time + Mathf.Max(MinSpeakingSeconds, _pendingText.Length * SpeakingSecondsPerChar);
                     _nextLayoutTime = 0f;
@@ -161,19 +170,52 @@ namespace Antem0613.MatieCompanionSDK.Emulator
                 case Phase.Speaking when Time.time >= _phaseEndTime:
                     //吹き出しは、話し終えてから数えて消す
                     _character.SetSpeaking(false);
+                    _character.SetMouth(0f, null);
                     _phase = Phase.Lingering;
                     _phaseEndTime = Time.time + HideDelaySeconds;
                     break;
                 case Phase.Lingering when Time.time >= _phaseEndTime:
                     _speech.Hide();
+                    _character.SetEmotion(null);
                     _phase = Phase.None;
                     break;
             }
+
+            if (_phase == Phase.Speaking) UpdateMouth();
 
             if (_phase != Phase.None && Time.unscaledTime >= _nextLayoutTime)
             {
                 _nextLayoutTime = Layout() ? Time.unscaledTime + LayoutIntervalSeconds : 0f;
             }
+        }
+
+        static string[] BuildMouthVowels(string text)
+        {
+            var vowels = new string[text?.Length ?? 0];
+            string previous = null;
+            for (int i = 0; i < vowels.Length; i++)
+            {
+                vowels[i] = EmulatorLipSync.VowelOf(text[i], previous, i);
+                previous = vowels[i];
+            }
+            return vowels;
+        }
+
+        /// <summary>1 文字ずつ、母音の口を開いて閉じる（文字の真ん中でいちばん開く）</summary>
+        void UpdateMouth()
+        {
+            if (_mouthVowels == null || _mouthVowels.Length == 0) return;
+
+            float t = (Time.time - _speakStartTime) / SpeakingSecondsPerChar;
+            int index = Mathf.FloorToInt(t);
+            if (index >= _mouthVowels.Length)
+            {
+                _character.SetMouth(0f, null);
+                return;
+            }
+
+            float phase = t - index;
+            _character.SetMouth(0.35f + 0.65f * Mathf.Sin(phase * Mathf.PI), _mouthVowels[index]);
         }
 
         /// <summary>
