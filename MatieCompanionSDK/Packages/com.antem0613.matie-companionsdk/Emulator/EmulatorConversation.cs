@@ -1,3 +1,4 @@
+using Antem0613.MatieCoreSDK;
 using UnityEngine;
 using UnityEngine.UIElements;
 
@@ -38,7 +39,7 @@ namespace Antem0613.MatieCompanionSDK.Emulator
         string _pendingText;
         float _nextLayoutTime;
         //アプリの _lastResolvedHorizontalEdge（既定は Left）
-        bool _preferRight;
+        CompanionBubbleSide _previousSide = CompanionBubbleSide.Left;
 
         public EmulatorConversation(EmulatorDesktop desktop, EmulatorCharacter character, VisualElement bubbleLayer)
         {
@@ -177,56 +178,51 @@ namespace Antem0613.MatieCompanionSDK.Emulator
 
         /// <summary>
         /// 吹き出しを置く（アプリの CharacterSpeechBubbleUI.ApplyEdgeLayout。Character.unity の設定は、置く辺は Left を優先・
-        /// 幅による左右の切り替えあり・右に置くときは背景を反転・edgeOffset と余白は 0）。
-        /// 座標はキャラクターのウィンドウの描画のピクセル（下が 0）。基準点の高さに 100 ピクセル四方の基準を置き、
-        /// 左置きは基準の左端をキャラクターの左端に合わせて、吹き出しを基準の右下の角から左上へ伸ばす（しっぽは右下）。
-        /// 右置きは左右対称で、基準の右端をキャラクターの右端に合わせ、基準の左下の角から右上へ伸ばす（反転して、しっぽは左下）
+        /// 幅による左右の切り替えあり・右に置くときは背景を反転・edgeOffset と余白は 0）。座標はキャラクターのウィンドウの描画のピクセル（下が 0）。
+        /// 吹き出しの基準点があれば、その側の基準点にしっぽの先（吹き出しの右下の角。右置きは反転して左下の角）を合わせる。
+        /// なければ、頭の高さに 100 ピクセル四方の基準を置き、左置きは基準の左端をキャラクターの左端に、右置きは基準の右端を右端に合わせて、
+        /// 基準の内側の下の角をしっぽの先にする
         /// </summary>
         /// <returns>置けたか（出したばかりで大きさがまだ決まっていなければ false。次のフレームでやり直す）</returns>
         bool Layout()
         {
             var bubble = _speech.IsVisible ? _speech : _thinking.IsVisible ? _thinking : null;
             if (bubble == null) return true;
-            if (!_character.TryGetCharacterScreenRect(out var characterRect, out var head)) return true;
 
             var size = bubble.Root.layout.size;
             if (float.IsNaN(size.x) || size.x <= 0f) return false;
 
+            Vector2 leftTip, rightTip;
+            bool hasLeft, hasRight;
+            if (_character.HasBubbleAnchor)
+            {
+                hasLeft = _character.TryGetBubbleTip(CompanionBubbleSide.Left, out leftTip);
+                hasRight = _character.TryGetBubbleTip(CompanionBubbleSide.Right, out rightTip);
+            }
+            else
+            {
+                if (!_character.TryGetCharacterScreenRect(out var characterRect, out var head)) return true;
+                float bottom = head.y - AnchorSize * 0.5f;
+                leftTip = new Vector2(Mathf.Max(0f, characterRect.xMin) + AnchorSize, bottom);
+                rightTip = new Vector2(Mathf.Min(_character.RenderSize.x, characterRect.xMax) - AnchorSize, bottom);
+                hasLeft = hasRight = true;
+            }
+            if (!hasLeft && !hasRight) return true;
+
             float screenWidth = _character.RenderSize.x;
-            ComputeHorizontalSpaces(characterRect, screenWidth, out float leftSpace, out float rightSpace);
-            bool right = ResolveRight(leftSpace, rightSpace, size.x);
-            float anchorBottom = head.y - AnchorSize * 0.5f;
+            var side = CompanionBubblePlacement.Resolve(hasLeft, hasRight,
+                Mathf.Max(0f, leftTip.x), Mathf.Max(0f, screenWidth - rightTip.x),
+                size.x + HorizontalScreenMargin, EdgeSwitchHysteresis, _previousSide);
+            _previousSide = side;
+            bool right = side == CompanionBubbleSide.Right;
+            var tip = right ? rightTip : leftTip;
 
             //描画のピクセル（下が 0）から、要素の座標（上が 0）へ
-            bubble.Root.style.left = right ? screenWidth - rightSpace : leftSpace - size.x;
+            bubble.Root.style.left = right ? tip.x : tip.x - size.x;
+            bubble.Root.style.top = _character.RenderSize.y - (tip.y + size.y);
             bubble.SetFlipped(right);
-            bubble.Root.style.top = _character.RenderSize.y - (anchorBottom + size.y);
             bubble.Root.style.visibility = Visibility.Visible;
             return true;
-        }
-
-        /// <summary>左右それぞれに置いたとき、しっぽの角から外へ伸びられる幅（アプリの ComputeHorizontalSpaces）</summary>
-        static void ComputeHorizontalSpaces(Rect characterRect, float screenWidth, out float leftSpace, out float rightSpace)
-        {
-            leftSpace = Mathf.Max(0f, characterRect.xMin) + AnchorSize;
-            float rightCorner = Mathf.Min(screenWidth, characterRect.xMax) - AnchorSize;
-            rightSpace = Mathf.Max(0f, screenWidth - rightCorner);
-        }
-
-        /// <summary>右に置くか（アプリの ResolveEdgeByCurrentBubbleWidth。両方に入るなら前と同じ側、どちらにも入らなければ広い側へ切り替えの幅つきで）</summary>
-        bool ResolveRight(float leftSpace, float rightSpace, float bubbleWidth)
-        {
-            float required = bubbleWidth + HorizontalScreenMargin;
-            bool canRight = rightSpace >= required;
-            bool canLeft = leftSpace >= required;
-
-            if (canRight && !canLeft) return _preferRight = true;
-            if (canLeft && !canRight) return _preferRight = false;
-            if (canLeft) return _preferRight;
-
-            float diff = rightSpace - leftSpace;
-            if (_preferRight) return _preferRight = diff > -EdgeSwitchHysteresis;
-            return _preferRight = diff >= EdgeSwitchHysteresis;
         }
 
         /// <summary>

@@ -927,6 +927,26 @@ namespace Antem0613.MatieCompanionSDK.Emulator
         /// <summary>キャラクターのウィンドウの描画の大きさ（ピクセル。アプリの Screen.width・height）</summary>
         internal Vector2 RenderSize => _renderTexture != null ? new Vector2(_renderTexture.width, _renderTexture.height) : Vector2.one;
 
+        /// <summary>キャラクターに吹き出しの基準点の設定（SpeechBubbleAnchor）があるか</summary>
+        internal bool HasBubbleAnchor => CharacterData?.speechBubbleAnchor != null && CharacterData.speechBubbleAnchor.enabled;
+
+        /// <summary>
+        /// その側の吹き出しの基準点（しっぽの先）の、描画のピクセル（下が 0）。その側の基準点がなければ false
+        /// （アプリの CharacterSpeechBubbleUI.TryGetBubbleTipScreenPoint）
+        /// </summary>
+        internal bool TryGetBubbleTip(Antem0613.MatieCoreSDK.CompanionBubbleSide side, out Vector2 tip)
+        {
+            tip = default;
+            var anchor = CharacterData?.speechBubbleAnchor;
+            if (_camera == null || _model == null || anchor == null) return false;
+            if (!anchor.TryGetSideWorldPosition(_model, side, out var world)) return false;
+
+            var screen = _camera.WorldToScreenPoint(world);
+            if (screen.z <= 0f) return false;
+            tip = screen;
+            return true;
+        }
+
         /// <summary>
         /// 吹き出しの基準の位置（アプリの CharacterSpeechBubbleUI.TryGetCharacterAnchorWorldPosition）。
         /// 基準点の設定（SpeechBubbleAnchor）があればそれ、なければ Humanoid の Head ボーン → 名前で探す → ルートの最初の子

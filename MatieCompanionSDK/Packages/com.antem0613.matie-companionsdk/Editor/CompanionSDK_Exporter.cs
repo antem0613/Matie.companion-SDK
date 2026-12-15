@@ -1756,7 +1756,7 @@ public class CompanionSDK_Exporter : EditorWindow
             CharacterPackageErrorCodes.CharUnsupportedScript => "アプリにないスクリプトが付いています（アプリでは Missing Script になります）。取り除いてください",
             CharacterPackageErrorCodes.CharReferenceOutside => "設定が、キャラクターの外のオブジェクトを指しています",
             CharacterPackageErrorCodes.WarnAmbiguousObjectPath => "設定が指すオブジェクトと同じ名前の兄弟があります（アプリでは別のオブジェクトを指すことがあります）。名前を変えてください",
-            CharacterPackageErrorCodes.WarnMultipleSpeechBubbleAnchors => "吹き出しの基準点が複数あります（ヒエラルキーで最初のものを使います）",
+            CharacterPackageErrorCodes.WarnMultipleSpeechBubbleAnchors => "同じ側（左・右）の吹き出しの基準点が複数あります（ヒエラルキーで最初のものを使います）",
             CharacterPackageErrorCodes.WarnSpringJointNotChild => "揺れモノの関節が親子でつながっていません（その区間は回っても先が付いてきません）",
             CharacterPackageErrorCodes.WarnSpringTooShort => "揺れモノの関節が 2 つ未満です（揺れないので書き出しません）",
             CharacterPackageErrorCodes.WarnEffectNotFound => "状態に置いたエフェクトが、キャラクターの中に見つかりません（その指定は何もしません）",

@@ -143,26 +143,64 @@ namespace Antem0613.MatieCompanionSDK.Editor.Tests
 
             CompanionAuthoring.WriteAll(_root, data, issues);
 
-            Assert.IsTrue(data.speechBubbleAnchor.enabled);
-            Assert.That(Vector3.Distance(new Vector3(0.1f, 1.5f, 0.2f), data.speechBubbleAnchor.offset), Is.LessThan(1e-4f));
+            //左右を決めないもの（Both）は、ルートの正中面で左右対称の組になる。画面の左は +X の側
+            var anchorData = data.speechBubbleAnchor;
+            Assert.IsTrue(anchorData.enabled);
+            Assert.IsTrue(anchorData.hasLeft && anchorData.hasRight);
+            Assert.That(Vector3.Distance(new Vector3(0.1f, 1.5f, 0.2f), anchorData.leftOffset), Is.LessThan(1e-4f));
+            Assert.That(Vector3.Distance(new Vector3(-0.1f, 1.5f, 0.2f), anchorData.rightOffset), Is.LessThan(1e-4f));
             CollectionAssert.IsEmpty(issues);
         }
 
         [Test]
-        public void SpeechBubbleAnchor_SecondOneIsAWarningAndIgnored()
+        public void SpeechBubbleAnchor_LeftAndRight_AreWrittenSeparately()
         {
-            var first = Child(_root.transform, "First");
-            first.localPosition = Vector3.up;
-            first.gameObject.AddComponent<SpeechBubbleAnchor>();
-            var second = Child(_root.transform, "Second");
-            second.localPosition = Vector3.up * 2f;
-            second.gameObject.AddComponent<SpeechBubbleAnchor>();
+            var left = Child(_root.transform, "Left");
+            left.localPosition = new Vector3(0.2f, 1.6f, 0f);
+            left.gameObject.AddComponent<SpeechBubbleAnchor>().side = SpeechBubbleAnchor.AnchorSide.Left;
+            var right = Child(_root.transform, "Right");
+            right.localPosition = new Vector3(-0.3f, 1.4f, 0f);
+            right.gameObject.AddComponent<SpeechBubbleAnchor>().side = SpeechBubbleAnchor.AnchorSide.Right;
             var data = new CompanionCharacterData();
             var issues = new List<CharacterPackageIssue>();
 
             CompanionAuthoring.WriteAll(_root, data, issues);
 
-            Assert.AreEqual(Vector3.up, data.speechBubbleAnchor.offset);
+            var anchorData = data.speechBubbleAnchor;
+            Assert.AreEqual(new Vector3(0.2f, 1.6f, 0f), anchorData.leftOffset);
+            Assert.AreEqual(new Vector3(-0.3f, 1.4f, 0f), anchorData.rightOffset);
+            CollectionAssert.IsEmpty(issues);
+        }
+
+        [Test]
+        public void SpeechBubbleAnchor_OneSideOnly_LeavesTheOtherSideEmpty()
+        {
+            var right = Child(_root.transform, "Right");
+            right.localPosition = new Vector3(-0.3f, 1.4f, 0f);
+            right.gameObject.AddComponent<SpeechBubbleAnchor>().side = SpeechBubbleAnchor.AnchorSide.Right;
+            var data = new CompanionCharacterData();
+
+            CompanionAuthoring.WriteAll(_root, data, new List<CharacterPackageIssue>());
+
+            Assert.IsTrue(data.speechBubbleAnchor.HasSide(CompanionBubbleSide.Right));
+            Assert.IsFalse(data.speechBubbleAnchor.HasSide(CompanionBubbleSide.Left));
+        }
+
+        [Test]
+        public void SpeechBubbleAnchor_SecondOneOnTheSameSideIsAWarningAndIgnored()
+        {
+            var first = Child(_root.transform, "First");
+            first.localPosition = Vector3.up;
+            first.gameObject.AddComponent<SpeechBubbleAnchor>().side = SpeechBubbleAnchor.AnchorSide.Left;
+            var second = Child(_root.transform, "Second");
+            second.localPosition = Vector3.up * 2f;
+            second.gameObject.AddComponent<SpeechBubbleAnchor>().side = SpeechBubbleAnchor.AnchorSide.Left;
+            var data = new CompanionCharacterData();
+            var issues = new List<CharacterPackageIssue>();
+
+            CompanionAuthoring.WriteAll(_root, data, issues);
+
+            Assert.AreEqual(Vector3.up, data.speechBubbleAnchor.leftOffset);
             CollectionAssert.AreEqual(new[] { CharacterPackageErrorCodes.WarnMultipleSpeechBubbleAnchors }, Codes(issues));
         }
 
