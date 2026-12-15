@@ -15,11 +15,8 @@ namespace Antem0613.MatieCompanionSDK.Emulator
         const string PlaceholderText = "話しかける";
         const float HideDelaySeconds = 3f;
         const float LayoutIntervalSeconds = 0.2f;
-        const float HorizontalScreenMargin = 12f;
-        const float EdgeSwitchHysteresis = 36f;
         const float AnchorSize = 100f;
-        const float FontSize = 15f;
-        const float MaxTextWidth = 150f;
+        const float FontSize = 25f;
 
         //エミュレーターだけの値（アプリでは LLM の応答と音声の長さで決まる）
         const float ThinkingSeconds = 1.0f;
@@ -38,15 +35,13 @@ namespace Antem0613.MatieCompanionSDK.Emulator
         float _phaseEndTime;
         string _pendingText;
         float _nextLayoutTime;
-        //アプリの _lastResolvedHorizontalEdge（既定は Left）
-        bool _preferRight;
 
         public EmulatorConversation(EmulatorDesktop desktop, EmulatorCharacter character, VisualElement bubbleLayer)
         {
             _character = character;
             _bubbleLayer = bubbleLayer;
-            _thinking = new Bubble(new Color(0.96f, 0.97f, 1f), dashed: true);
-            _speech = new Bubble(Color.white, dashed: false);
+            _thinking = new Bubble(BubbleLook.Thought);
+            _speech = new Bubble(BubbleLook.Say);
             _bubbleLayer.Add(_thinking.Root);
             _bubbleLayer.Add(_speech.Root);
 
@@ -172,121 +167,169 @@ namespace Antem0613.MatieCompanionSDK.Emulator
 
             if (_phase != Phase.None && Time.unscaledTime >= _nextLayoutTime)
             {
-                _nextLayoutTime = Time.unscaledTime + LayoutIntervalSeconds;
-                Layout();
+                _nextLayoutTime = Layout() ? Time.unscaledTime + LayoutIntervalSeconds : 0f;
             }
         }
 
         /// <summary>
-        /// 吹き出しを置く（アプリの CharacterSpeechBubbleUI.ApplyEdgeLayout。edgeOffset・余白は 0）。
-        /// 座標はキャラクターのウィンドウの描画のピクセル（下が 0）。アプリと同じく、頭の高さの 100 ピクセル四方の基準を、
-        /// 左置きならキャラクターの左端、右置きなら右端に合わせ、吹き出しは基準の右下の角（左置きは左右を反転）から上へ伸ばす
+        /// 吹き出しを置く（アプリの CharacterSpeechBubbleUI.ApplyEdgeLayout。Character.unity の設定は、置く辺が Left 固定・
+        /// 幅による左右の切り替えなし・背景の反転なし・edgeOffset と余白は 0）。
+        /// 座標はキャラクターのウィンドウの描画のピクセル（下が 0）。基準点の高さの 100 ピクセル四方の基準の左端をキャラクターの左端に合わせ、
+        /// 吹き出しは基準の右下の角から左上へ伸ばす（しっぽは画像のとおり右下）
         /// </summary>
-        void Layout()
+        /// <returns>置けたか（出したばかりで大きさがまだ決まっていなければ false。次のフレームでやり直す）</returns>
+        bool Layout()
         {
             var bubble = _speech.IsVisible ? _speech : _thinking.IsVisible ? _thinking : null;
-            if (bubble == null) return;
-            if (!_character.TryGetCharacterScreenRect(out var characterRect, out var head)) return;
+            if (bubble == null) return true;
+            if (!_character.TryGetCharacterScreenRect(out var characterRect, out var head)) return true;
 
-            var screen = _character.RenderSize;
             var size = bubble.Root.layout.size;
-            if (float.IsNaN(size.x) || size.x <= 0f) return;
+            if (float.IsNaN(size.x) || size.x <= 0f) return false;
 
-            bool right = ResolveRight(head.x, screen.x, size.x);
             float anchorBottom = head.y - AnchorSize * 0.5f;
-            float left = right ? characterRect.xMax - size.x : Mathf.Max(0f, characterRect.xMin) + AnchorSize;
+            float right = Mathf.Max(0f, characterRect.xMin) + AnchorSize;
 
             //描画のピクセル（下が 0）から、要素の座標（上が 0）へ
-            float top = screen.y - (anchorBottom + size.y);
-            foreach (var b in new[] { _thinking, _speech })
-            {
-                b.Root.style.left = left;
-                b.Root.style.top = top;
-                b.SetTailOnLeft(!right);
-            }
+            bubble.Root.style.left = right - size.x;
+            bubble.Root.style.top = _character.RenderSize.y - (anchorBottom + size.y);
+            bubble.Root.style.visibility = Visibility.Visible;
+            return true;
         }
 
-        /// <summary>左右のどちらに置くか（アプリの ResolveEdgeByCurrentBubbleWidth）</summary>
-        bool ResolveRight(float headX, float screenWidth, float bubbleWidth)
+        /// <summary>
+        /// 吹き出しの見た目（アプリの Say・Thought のプレハブの値）。
+        /// 背景は 9 スライスの画像（Image の Pixels Per Unit Multiplier 1.5 = スライスを 1/1.5 倍）、影は TrueShadow（黒 60%・下へ 5 ピクセル）、
+        /// 文字は M+ の 25 ポイントで折り返さない（TMP の推奨の幅は 1 行の幅のため、吹き出しは横に伸びる）
+        /// </summary>
+        sealed class BubbleLook
         {
-            float required = bubbleWidth + HorizontalScreenMargin;
-            float leftSpace = headX;
-            float rightSpace = Mathf.Max(0f, screenWidth - headX);
-            bool canRight = rightSpace >= required;
-            bool canLeft = leftSpace >= required;
+            public string Sprite;
+            //TMP の文字の余白（左・上・右・下）
+            public Vector4 TextMargin;
+            public float MinHeight;
+            //考え中の小さな丸（Thought の子の Image）。右下の角からの位置（右・下）と大きさ。null ならなし
+            public string Decoration;
+            public Rect DecorationRect;
 
-            if (canRight && !canLeft) return _preferRight = true;
-            if (canLeft && !canRight) return _preferRight = false;
-            if (canLeft) return _preferRight;
+            public static readonly BubbleLook Say = new BubbleLook
+            {
+                Sprite = "speechBubble.png",
+                TextMargin = new Vector4(6.9f, 4.16f, 19.32f, 4.07f),
+                MinHeight = 30f,
+            };
 
-            float diff = rightSpace - leftSpace;
-            if (_preferRight) return _preferRight = diff > -EdgeSwitchHysteresis;
-            return _preferRight = diff >= EdgeSwitchHysteresis;
+            //丸は アンカー (1,0)・位置 (11.74, 8)・ピボット (1, 0.5)・大きさ 40.24×16・拡大 1.3
+            public static readonly BubbleLook Thought = new BubbleLook
+            {
+                Sprite = "thoughtBubble.png",
+                TextMargin = new Vector4(7f, 5f, 7f, 5f),
+                MinHeight = 0f,
+                Decoration = "thoughtBubble_2.png",
+                DecorationRect = new Rect(-11.74f, 8f - 16f * 1.3f * 0.5f, 40.24f * 1.3f, 16f * 1.3f),
+            };
         }
 
-        /// <summary>吹き出し 1 つ（背景・枠・しっぽと文字）</summary>
+        /// <summary>吹き出し 1 つ（影・背景・飾りと文字）</summary>
         sealed class Bubble
         {
+            const float SliceScale = 1f / 1.5f;
+            const float ShadowOffset = 5f;
+            static readonly Color ShadowColor = new Color(0f, 0f, 0f, 0.6f);
+
             readonly Label _text;
-            readonly VisualElement _tail;
 
             public VisualElement Root { get; }
             public bool IsVisible => Root.style.display == DisplayStyle.Flex;
 
-            public Bubble(Color background, bool dashed)
+            public Bubble(BubbleLook look)
             {
                 Root = new VisualElement { pickingMode = PickingMode.Ignore };
                 Root.style.position = Position.Absolute;
                 Root.style.display = DisplayStyle.None;
+                Root.style.minHeight = look.MinHeight;
+                Root.style.justifyContent = Justify.Center;
 
-                var body = new VisualElement { pickingMode = PickingMode.Ignore };
-                body.style.backgroundColor = background;
-                body.style.paddingLeft = 10;
-                body.style.paddingRight = 10;
-                body.style.paddingTop = 6;
-                body.style.paddingBottom = 6;
-                body.style.borderTopLeftRadius = 12;
-                body.style.borderTopRightRadius = 12;
-                body.style.borderBottomLeftRadius = 12;
-                body.style.borderBottomRightRadius = 12;
-                EmulatorStyles.Border(body, dashed ? new Color(0.6f, 0.64f, 0.75f) : new Color(0.25f, 0.25f, 0.3f), 1.5f);
-                Root.Add(body);
+                //背景（影・本体・飾り）
+                var background = Fill(new VisualElement { pickingMode = PickingMode.Ignore });
+                Root.Add(background);
+
+                var sprite = EmulatorBubbleAssets.LoadSprite(look.Sprite);
+                var shadow = Fill(new VisualElement { pickingMode = PickingMode.Ignore });
+                shadow.style.top = ShadowOffset;
+                shadow.style.bottom = -ShadowOffset;
+                SetImage(shadow, sprite, ShadowColor);
+                background.Add(shadow);
+
+                var body = Fill(new VisualElement { pickingMode = PickingMode.Ignore });
+                SetImage(body, sprite, Color.white);
+                background.Add(body);
+
+                if (look.Decoration != null)
+                {
+                    var decoration = new VisualElement { pickingMode = PickingMode.Ignore };
+                    decoration.style.position = Position.Absolute;
+                    decoration.style.right = look.DecorationRect.x;
+                    decoration.style.bottom = look.DecorationRect.y;
+                    decoration.style.width = look.DecorationRect.width;
+                    decoration.style.height = look.DecorationRect.height;
+                    SetImage(decoration, EmulatorBubbleAssets.LoadSprite(look.Decoration), Color.white);
+                    background.Add(decoration);
+                }
 
                 _text = new Label { pickingMode = PickingMode.Ignore };
                 _text.style.color = Color.black;
                 _text.style.fontSize = FontSize;
-                _text.style.whiteSpace = WhiteSpace.Normal;
-                _text.style.maxWidth = MaxTextWidth;
-                body.Add(_text);
+                _text.style.whiteSpace = WhiteSpace.NoWrap;
+                _text.style.unityTextAlign = TextAnchor.MiddleLeft;
+                var font = EmulatorBubbleAssets.Font;
+                if (font != null) _text.style.unityFontDefinition = FontDefinition.FromFont(font);
+                _text.style.marginLeft = 0;
+                _text.style.marginRight = 0;
+                _text.style.marginTop = 0;
+                _text.style.marginBottom = 0;
+                _text.style.paddingLeft = look.TextMargin.x;
+                _text.style.paddingTop = look.TextMargin.y;
+                _text.style.paddingRight = look.TextMargin.z;
+                _text.style.paddingBottom = look.TextMargin.w;
+                Root.Add(_text);
+            }
 
-                _tail = new VisualElement { pickingMode = PickingMode.Ignore };
-                _tail.style.width = 10;
-                _tail.style.height = 10;
-                _tail.style.marginTop = -6;
-                _tail.style.backgroundColor = background;
-                _tail.style.rotate = new Rotate(45f);
-                EmulatorStyles.Border(_tail, dashed ? new Color(0.6f, 0.64f, 0.75f) : new Color(0.25f, 0.25f, 0.3f), 1.5f);
-                Root.Add(_tail);
+            static VisualElement Fill(VisualElement element)
+            {
+                element.style.position = Position.Absolute;
+                element.style.left = 0;
+                element.style.right = 0;
+                element.style.top = 0;
+                element.style.bottom = 0;
+                return element;
+            }
+
+            static void SetImage(VisualElement element, Sprite sprite, Color tint)
+            {
+                if (sprite == null)
+                {
+                    //画像が読めないときは、白い四角で代わりにする
+                    element.style.backgroundColor = tint;
+                    return;
+                }
+                element.style.backgroundImage = new StyleBackground(sprite);
+                element.style.unityBackgroundImageTintColor = tint;
+                element.style.unitySliceScale = SliceScale;
             }
 
             public void Show(string text)
             {
                 _text.text = text ?? string.Empty;
                 Root.style.display = DisplayStyle.Flex;
+                //大きさが決まって置き直すまでは見せない（前の位置に一瞬出ないように）
+                Root.style.visibility = Visibility.Hidden;
             }
 
             public void Hide()
             {
                 _text.text = string.Empty;
                 Root.style.display = DisplayStyle.None;
-            }
-
-            /// <summary>しっぽ（キャラクターの側）を左下に置くか右下に置くか</summary>
-            public void SetTailOnLeft(bool left)
-            {
-                _tail.style.alignSelf = left ? Align.FlexStart : Align.FlexEnd;
-                _tail.style.marginLeft = left ? 14 : 0;
-                _tail.style.marginRight = left ? 0 : 14;
             }
         }
     }
