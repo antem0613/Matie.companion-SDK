@@ -41,9 +41,11 @@ namespace Antem0613.MatieCompanionSDK.Emulator
 
         public bool IsOpen => _menu.style.display == DisplayStyle.Flex;
 
-        /// <summary>指定の位置（ピクセル）にメニューを開く。中身は開くたびに今の状態で作り直す</summary>
+        /// <summary>指定の位置（パネルのピクセル。ポインターのイベントの位置）にメニューを開く。中身は開くたびに今の状態で作り直す</summary>
         public void Open(Vector2 position)
         {
+            //疑似デスクトップはパネルの真ん中に置かれるので、デスクトップの座標に直す
+            position = _layer.WorldToLocal(position);
             _requested = position;
             Rebuild();
             _menu.style.display = DisplayStyle.Flex;
