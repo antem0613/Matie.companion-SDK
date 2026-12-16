@@ -389,6 +389,8 @@ public class CompanionSDK_Exporter : EditorWindow
         _pendingUuid = string.Empty;
 
         CompanionDescripter existing = _target != null ? _target.GetComponent<CompanionDescripter>() : null;
+        SetupMissingComponents();
+
         if (existing != null)
         {
             LoadFieldsFromDescriptor(existing);
@@ -406,6 +408,52 @@ public class CompanionSDK_Exporter : EditorWindow
 
         RefreshCacheList();
         Validate();
+    }
+
+    /// <summary>
+    /// ターゲットに足りない設定のコンポーネントを付ける（<see cref="CompanionCharacterSetup"/>）。
+    /// プレハブのアセットはプレハブを開いて付けて保存し、シーンのオブジェクトは Undo で付けてシーンを変更ありにする（保存はしない）。
+    /// インポートしたモデル（FBX など）のアセットは変えられないので何もしない（エクスポートの検証でシーンに置くよう伝える）
+    /// </summary>
+    private void SetupMissingComponents()
+    {
+        if (_target == null) return;
+
+        string assetPath = AssetDatabase.GetAssetPath(_target);
+        List<string> added;
+        if (string.IsNullOrEmpty(assetPath))
+        {
+            added = CompanionCharacterSetup.SetupMissing(_target);
+            if (added.Count > 0) EditorSceneManager.MarkSceneDirty(_target.scene);
+        }
+        else
+        {
+            if (PrefabUtility.GetPrefabAssetType(_target) != PrefabAssetType.Regular
+                && PrefabUtility.GetPrefabAssetType(_target) != PrefabAssetType.Variant) return;
+
+            GameObject root = PrefabUtility.LoadPrefabContents(assetPath);
+            try
+            {
+                added = CompanionCharacterSetup.SetupMissing(root);
+                if (added.Count > 0) PrefabUtility.SaveAsPrefabAsset(root, assetPath);
+            }
+            finally
+            {
+                PrefabUtility.UnloadPrefabContents(root);
+            }
+
+            if (added.Count > 0)
+            {
+                // 保存で再インポートされたアセットを指し直す
+                _target = AssetDatabase.LoadAssetAtPath<GameObject>(assetPath);
+                m_TargetField?.SetValueWithoutNotify(_target);
+            }
+        }
+
+        if (added.Count > 0)
+        {
+            Debug.Log($"{nameof(CompanionSDK_Exporter)}: 「{_target.name}」に足りないコンポーネントを付けました（{string.Join("・", added)}）。", _target);
+        }
     }
 
     private void LoadFieldsFromDescriptor(CompanionDescripter descriptor)
