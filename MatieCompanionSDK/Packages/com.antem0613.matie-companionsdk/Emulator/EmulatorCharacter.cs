@@ -84,8 +84,8 @@ namespace Antem0613.MatieCompanionSDK.Emulator
         Label _status;
         EmulatorDebugMenu _debugMenu;
         EmulatorConversation _conversation;
-        //吹き出しを置く層。アプリの Canvas と同じ大きさ（起動時のウィンドウの大きさのピクセル）で置き、ウィンドウの大きさに引き伸ばす。
-        //描画の解像度はウィンドウの大きさに合わせて変わるので、描画のピクセルで置くと文字や余白の大きさが拡大率で変わってしまう
+        //吹き出しを置く層。ウィンドウと同じ大きさで、引き伸ばさない。吹き出しの大きさ（文字・余白）は拡大率によらず、
+        //置く位置だけキャラクターに合わせる（2026-12-16、ユーザーの指定。拡大しても吹き出しがキャラクターに対して大きくなりすぎないように）
         VisualElement _bubbleLayer;
         bool _isSpeaking;
         bool _isThinking;
@@ -880,10 +880,8 @@ namespace Antem0613.MatieCompanionSDK.Emulator
             _windowElement.style.height = rect.height;
             _windowElement.ShowFrame(EmulatorPrefs.ShowCharacterWindow);
 
-            var canvas = CanvasSize;
-            _bubbleLayer.style.width = canvas.x;
-            _bubbleLayer.style.height = canvas.y;
-            _bubbleLayer.style.scale = new Scale(new Vector3(rect.width / Mathf.Max(1f, canvas.x), rect.height / Mathf.Max(1f, canvas.y), 1f));
+            _bubbleLayer.style.width = rect.width;
+            _bubbleLayer.style.height = rect.height;
 
             string surface = _isDragging ? "掴まれ" : _isFalling ? "落下" : _isOnWindow ? "ウィンドウの上" : _surface == EmulatorSurface.Taskbar ? "タスクバーの上" : "-";
             _status.text = $"行動: {_currentAction}　場所: {surface}　拡大率: {_scale:0.0}\n" +
@@ -984,6 +982,9 @@ namespace Antem0613.MatieCompanionSDK.Emulator
         internal Vector2 CanvasSize => StartupWindowSize;
 
         internal float CanvasPerRenderPixel => RenderSize.x > 0f ? CanvasSize.x / RenderSize.x : 1f;
+
+        /// <summary>吹き出しを置く層の大きさ（ウィンドウの大きさ。デスクトップのピクセル）</summary>
+        internal Vector2 BubbleLayerSize => WindowRect.size;
 
         /// <summary>キャラクターに吹き出しの基準点の設定（SpeechBubbleAnchor）があるか</summary>
         internal bool HasBubbleAnchor => CharacterData?.speechBubbleAnchor != null && CharacterData.speechBubbleAnchor.enabled;
