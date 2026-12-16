@@ -68,6 +68,9 @@ public class SpeechBubbleAnchor : MonoBehaviour, ICompanionDataWriter
     }
 
 #if UNITY_EDITOR
+    /// <summary>シーンビューの基準点と吹き出しの色（空の水色・地面の緑になじまないオレンジ）</summary>
+    public static readonly Color GizmoColor = new Color(1f, 0.45f, 0.05f, 0.95f);
+
     void OnDrawGizmos()
     {
         var root = FindRoot();
@@ -75,7 +78,7 @@ public class SpeechBubbleAnchor : MonoBehaviour, ICompanionDataWriter
         var rotation = root != null ? root.rotation : transform.rotation;
         float dot = PreviewBubblePixels.y * WorldUnitsPerPixel * scale * 0.1f;
 
-        Gizmos.color = new Color(0.3f, 0.75f, 1f, 0.9f);
+        Gizmos.color = GizmoColor;
         Gizmos.DrawSphere(transform.position, dot);
 
         if (side != AnchorSide.Both)

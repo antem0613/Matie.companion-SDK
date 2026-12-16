@@ -11,7 +11,7 @@ using UnityEngine;
 [CustomEditor(typeof(CompanionDescripter))]
 public class CompanionDescripterEditor : Editor
 {
-    static readonly Color HandleColor = new Color(0.3f, 0.75f, 1f, 1f);
+    static GUIStyle s_labelStyle;
     static bool s_bubbleFoldout = true;
     static bool s_faceFoldout = true;
 
@@ -182,8 +182,8 @@ public class CompanionDescripterEditor : Editor
         {
             var t = anchor.transform;
             float size = HandleUtility.GetHandleSize(t.position);
-            Handles.color = HandleColor;
-            Handles.Label(t.position + root.up * (size * 0.25f), LabelOf(anchor.side), EditorStyles.whiteBoldLabel);
+            Handles.color = SpeechBubbleAnchor.GizmoColor;
+            Handles.Label(t.position + root.up * (size * 0.25f), LabelOf(anchor.side), LabelStyle);
 
             EditorGUI.BeginChangeCheck();
             var moved = Handles.PositionHandle(t.position, root.rotation);
@@ -192,6 +192,20 @@ public class CompanionDescripterEditor : Editor
                 Undo.RecordObject(t, "吹き出しの基準点を動かす");
                 t.position = moved;
             }
+        }
+    }
+
+    /// <summary>ハンドルの名前（基準点と同じ色の太字）</summary>
+    static GUIStyle LabelStyle
+    {
+        get
+        {
+            if (s_labelStyle == null)
+            {
+                s_labelStyle = new GUIStyle(EditorStyles.boldLabel);
+                s_labelStyle.normal.textColor = SpeechBubbleAnchor.GizmoColor;
+            }
+            return s_labelStyle;
         }
     }
 
