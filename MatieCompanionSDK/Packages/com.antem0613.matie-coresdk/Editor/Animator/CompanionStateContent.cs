@@ -151,10 +151,13 @@ namespace Antem0613.MatieCoreSDK.Editor
                     var enter = context.HasClip(style.EnterClip) ? context.AddClipState(machine, style.Name + "/Enter", style.EnterClip, new Vector3(300f, y)) : null;
                     var exit = context.HasClip(style.ExitClip) ? context.AddClipState(machine, style.Name + "/Exit", style.ExitClip, new Vector3(1200f, y)) : null;
                     var first = enter ?? hub;
+                    //座り始めと立つ動きの間に Hub のループが挟まるなら、行動が変わっても Hub を 1 周再生してから立つ
+                    bool hubBetween = enter != null && hub.motion != null;
 
                     if (enter != null)
                     {
-                        context.AddLeaveTransitions(enter, exit);
+                        if (hubBetween) context.AddInterruptTransitions(enter);
+                        else context.AddLeaveTransitions(enter, exit);
                         context.AddTransition(enter, hub, 0.9f);
                     }
                     if (style.YOffset.HasValue)
@@ -170,7 +173,8 @@ namespace Antem0613.MatieCoreSDK.Editor
                     machine.AddEntryTransition(first).AddCondition(AnimatorConditionMode.Equals, s, CompanionDefaultMotions.SitStyleIndex);
                     defaultState ??= first;
 
-                    context.AddLeaveTransitions(hub, exit);
+                    //Hub の動きの選び直し（終了時間 0.9）より先に調べるよう、抜ける遷移を先に足す
+                    context.AddLeaveTransitions(hub, exit, actionExitTime: hubBetween ? CompanionControllerBuilder.Context.LoopLeaveExitTime : (float?)null);
 
                     var motions = new List<string>();
                     foreach (var motion in style.Motions)
@@ -192,12 +196,15 @@ namespace Antem0613.MatieCoreSDK.Editor
                         var end = context.AddClipState(machine, $"{style.Name}/{motions[m]}_End", motions[m] + "_End", new Vector3(1500f, my));
 
                         context.AddTransition(hub, start, 0.9f).AddCondition(AnimatorConditionMode.Equals, m, CompanionDefaultMotions.SitMotionIndex);
-                        context.AddLeaveTransitions(start, exit);
+                        //動きの始まりと終わりの間のループは、行動が変わっても 1 周再生してから終わりへ
+                        bool loopBetween = loop.motion != null;
+                        if (loopBetween) context.AddInterruptTransitions(start);
+                        else context.AddLeaveTransitions(start, exit);
                         context.AddTransition(start, loop, 0.9f);
 
                         //ループのたびに続けるか選び直す（とどまるか、同じ動きならループを続ける）。行動が変わったら動きの終わりへ
                         AddSelector(loop, CompanionDefaultMotions.SitMotionIndex, Ones(motions.Count), stayWeight: 2f, avoidRepeat: false);
-                        context.AddLeaveTransitions(loop, end);
+                        context.AddLeaveTransitions(loop, end, actionExitTime: loopBetween ? CompanionControllerBuilder.Context.LoopLeaveExitTime : (float?)null);
                         var next = context.AddTransition(loop, end, 0.95f);
                         next.AddCondition(AnimatorConditionMode.NotEqual, m, CompanionDefaultMotions.SitMotionIndex);
                         next.AddCondition(AnimatorConditionMode.NotEqual, WeightedRandomPicker.Stay, CompanionDefaultMotions.SitMotionIndex);
@@ -269,6 +276,11 @@ namespace Antem0613.MatieCoreSDK.Editor
                 var copy = AnimatorStateMachineCopier.CopyInto(_source.layers[0].stateMachine, machine, context.Controller, context.Report);
                 bool hasEndState = copy.States.Exists(IsEndState);
 
+                //間に挟まったループ（最初の状態でも終わりの状態でもない、ループするクリップの状態）と、そこへ自動で進む前の状態
+                var loops = new HashSet<AnimatorState>(copy.States.FindAll(s => IsLoopBetween(s, machine)));
+                var leadIns = new HashSet<AnimatorState>(copy.States.FindAll(s => !IsEndState(s) && !loops.Contains(s) && Array.Exists(s.transitions,
+                    t => t.destinationState != null && loops.Contains(t.destinationState) && t.hasExitTime && t.conditions.Length == 0)));
+
                 foreach (var state in copy.States)
                 {
                     if (IsEndState(state))
@@ -278,7 +290,8 @@ namespace Antem0613.MatieCoreSDK.Editor
                         MoveAddedTransitionsFirst(state, authored);
                     } else
                     {
-                        AddLeaveTransitions(context, state);
+                        var mode = loops.Contains(state) ? LeaveMode.AfterLoop : leadIns.Contains(state) ? LeaveMode.InterruptOnly : LeaveMode.Immediate;
+                        AddLeaveTransitions(context, state, mode);
                         //着地は動きが終わったら抜ける。終わりの状態がなければ、最初の状態が終わったら抜ける
                         if (!hasEndState && context.Slot == CompanionAnimatorState.Landing && state == machine.defaultState)
                         {
@@ -307,12 +320,33 @@ namespace Antem0613.MatieCoreSDK.Editor
             }
 
             /// <summary>
+            /// 間に挟まったループの状態か（ループするクリップで、中身の最初の状態でも終わりの状態でもない）
+            /// </summary>
+            static bool IsLoopBetween(AnimatorState state, AnimatorStateMachine machine)
+            {
+                return state != machine.defaultState && !IsEndState(state) && state.motion is AnimationClip clip && clip.isLooping;
+            }
+
+            /// <summary>行動が変わったときの抜け方</summary>
+            enum LeaveMode
+            {
+                /// <summary>すぐ抜ける</summary>
+                Immediate,
+                /// <summary>ループの 1 周の終わり近くまで待って抜ける（間に挟まったループ）</summary>
+                AfterLoop,
+                /// <summary>抜けない（ループの前の動き。作者の線でループへ進む）。割り込みだけで抜ける</summary>
+                InterruptOnly,
+            }
+
+            /// <summary>
             /// 抜ける遷移を足して、評価の順を「割り込み → 終わりの状態へ → Exit へ → 作者のほかの遷移」にする。
             /// 作者が終わりの状態へ引いた遷移には、行動が変わった条件を足し、終了時間を外す（行動が変わったらすぐ終わりの動きへ移る。
             /// 終了時間を待つ間に、後ろの Exit への遷移が先に通ってしまうため）。作者の条件はそのまま残す。
-            /// どの終わりの状態の条件も合わなければ Exit へ抜ける
+            /// どの終わりの状態の条件も合わなければ Exit へ抜ける。
+            /// 間に挟まったループでは、行動が変わったときの遷移（終わりの状態へ・Exit へ）を、ループの 1 周の終わり近くまで待たせる。
+            /// その前の動きでは、行動が変わっても抜けない（作者が引いた終わりの状態への線は外す）
             /// </summary>
-            static void AddLeaveTransitions(CompanionControllerBuilder.Context context, AnimatorState state)
+            static void AddLeaveTransitions(CompanionControllerBuilder.Context context, AnimatorState state, LeaveMode mode)
             {
                 var actionChanged = context.ActionChangedConditions;
                 var toEnd = new List<AnimatorStateTransition>();
@@ -324,6 +358,13 @@ namespace Antem0613.MatieCoreSDK.Editor
                     else others.Add(transition);
                 }
 
+                if (mode == LeaveMode.InterruptOnly)
+                {
+                    foreach (var transition in toEnd) state.RemoveTransition(transition);
+                    toEnd.Clear();
+                }
+
+                float? actionExitTime = mode == LeaveMode.AfterLoop ? CompanionControllerBuilder.Context.LoopLeaveExitTime : (float?)null;
                 var leaveToEnd = new List<AnimatorStateTransition>();
                 foreach (var transition in toEnd)
                 {
@@ -333,14 +374,16 @@ namespace Antem0613.MatieCoreSDK.Editor
                     for (int i = 0; i < actionChanged.Length; i++)
                     {
                         var leave = leaves[i];
-                        leave.hasExitTime = false;
+                        leave.hasExitTime = actionExitTime.HasValue;
+                        leave.exitTime = actionExitTime ?? 0f;
                         CompanionControllerBuilder.Context.AddConditions(leave, actionChanged[i]);
                         leaveToEnd.Add(leave);
                     }
                 }
 
                 int before = state.transitions.Length;
-                context.AddLeaveTransitions(state, null);
+                if (mode == LeaveMode.InterruptOnly) context.AddInterruptTransitions(state);
+                else context.AddLeaveTransitions(state, null, actionExitTime: actionExitTime);
                 var added = state.transitions;
                 int interruptCount = context.InterruptConditions.Length;
 
