@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DesktopAgent のキャラクターの作り方（Matie-CompanionSDK）</title>
+<style>
+  :root {
+    --bg: #f7f7f9; --surface: #ffffff; --text: #1d1f24; --muted: #5b6070; --line: #dfe1e7;
+    --accent: #2c68d6; --accent-soft: #e8effc; --warn-bg: #fff6e0; --warn-line: #e8c15a; --code-bg: #f0f1f4;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #17181c; --surface: #1f2129; --text: #ececf1; --muted: #a8adba; --line: #343744;
+      --accent: #7aa7f5; --accent-soft: #23314d; --warn-bg: #3a3220; --warn-line: #8c7330; --code-bg: #2a2c35;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font-family: "Noto Sans JP", "Yu Gothic UI", "Meiryo", system-ui, sans-serif;
+    font-size: 16px; line-height: 1.8;
+  }
+  .layout { display: grid; grid-template-columns: 240px minmax(0, 1fr); max-width: 1120px; margin: 0 auto; }
+  nav {
+    position: sticky; top: 0; align-self: start; height: 100vh; overflow-y: auto;
+    padding: 32px 16px 32px 24px; border-right: 1px solid var(--line); font-size: 14px;
+  }
+  nav .brand { font-weight: 700; font-size: 16px; margin-bottom: 16px; }
+  nav ol { list-style: none; margin: 0; padding: 0; }
+  nav li { margin: 2px 0; }
+  nav a { display: block; padding: 4px 8px; border-radius: 6px; color: var(--muted); text-decoration: none; }
+  nav a:hover { background: var(--accent-soft); color: var(--text); }
+  main { padding: 40px 48px 80px; min-width: 0; }
+  h1 { font-size: 30px; margin: 0 0 8px; line-height: 1.4; }
+  .lead { color: var(--muted); margin: 0 0 32px; }
+  h2 { font-size: 22px; margin: 48px 0 12px; padding-top: 8px; border-top: 1px solid var(--line); line-height: 1.5; }
+  h3 { font-size: 17px; margin: 28px 0 8px; }
+  p, ul, ol { margin: 0 0 14px; }
+  ul, ol { padding-left: 1.4em; }
+  li { margin: 4px 0; }
+  a { color: var(--accent); }
+  code, kbd {
+    font-family: "Cascadia Mono", Consolas, monospace; font-size: 0.9em;
+    background: var(--code-bg); border-radius: 4px; padding: 1px 6px;
+  }
+  kbd { border: 1px solid var(--line); border-bottom-width: 2px; }
+  pre { background: var(--code-bg); border-radius: 8px; padding: 12px 16px; overflow-x: auto; }
+  pre code { background: none; padding: 0; }
+  table { border-collapse: collapse; width: 100%; margin: 0 0 16px; font-size: 15px; }
+  th, td { border: 1px solid var(--line); padding: 8px 12px; text-align: left; vertical-align: top; }
+  th { background: var(--surface); font-weight: 600; white-space: nowrap; }
+  .note, .warn { border-radius: 8px; padding: 12px 16px; margin: 0 0 16px; border-left: 4px solid; }
+  .note { background: var(--accent-soft); border-color: var(--accent); }
+  .warn { background: var(--warn-bg); border-color: var(--warn-line); }
+  .note p:last-child, .warn p:last-child { margin-bottom: 0; }
+  .steps > li { margin-bottom: 10px; }
+  .step { display: inline-block; font-size: 13px; font-weight: 700; color: var(--accent); background: var(--accent-soft);
+    border-radius: 999px; padding: 0 10px; margin-right: 8px; vertical-align: 2px; }
+  nav .group { margin: 16px 0 4px 8px; font-size: 12px; color: var(--muted); font-weight: 700; }
+  @media (max-width: 800px) {
+    .layout { grid-template-columns: 1fr; }
+    nav { position: static; height: auto; border-right: none; border-bottom: 1px solid var(--line); }
+    main { padding: 24px 20px 64px; }
+  }
+</style>
+</head>
+<body>
+<div class="layout">
+<nav aria-label="目次">
+  <div class="brand">キャラクターの作り方</div>
+  <div class="group">チュートリアル</div>
+  <ol>
+    <li><a href="#prepare">1. SDK のプロジェクトを開く</a></li>
+    <li><a href="#model">2. モデルをシーンに置く</a></li>
+    <li><a href="#exporter">3. エクスポーターで設定する</a></li>
+    <li><a href="#info">4. キャラクターの情報を入れる</a></li>
+    <li><a href="#bubble-face">5. 吹き出しと表情</a></li>
+    <li><a href="#emulator">6. エミュレーターで試す</a></li>
+    <li><a href="#export">7. エクスポートする</a></li>
+    <li><a href="#import">8. アプリに読み込む</a></li>
+  </ol>
+  <div class="group">もっと作り込む</div>
+  <ol>
+    <li><a href="#animation">アニメーション</a></li>
+    <li><a href="#spring">揺れモノ</a></li>
+    <li><a href="#effects">エフェクト</a></li>
+    <li><a href="#rules">守ること</a></li>
+    <li><a href="#trouble">困ったとき</a></li>
+  </ol>
+</nav>
+<main>
+<h1>DesktopAgent のキャラクターの作り方</h1>
+<p class="lead">Matie-CompanionSDK で、自分のモデルを DesktopAgent のキャラクター（<code>.cmpn</code> のファイル）にして、アプリに読み込むまでを順に説明します。Unity の基本の操作（シーン・インスペクター・プレハブ）を知っている人向けです。</p>
+<div class="note"><p>この SDK は、キャラクターを作る Matie-CompanionSDK、アプリと共有する Matie-CoreSDK、壁紙を作る Matie-WallpaperSDK（準備中）からなります。このページは Matie-CompanionSDK 0.4.0・Matie-CoreSDK 0.4.11 に合わせています。</p></div>
+
+<h2 id="prepare"><span class="step">ステップ 1</span>SDK のプロジェクトを開く</h2>
+<ol class="steps">
+  <li>Unity Hub に <strong>Unity 6000.5.9f1</strong> を入れます。アプリと同じバージョンで作らないと、アプリが読み込みを断ります（<code>SDK-COMPAT-002</code>）。</li>
+  <li>SDK のリポジトリの <code>MatieCompanionSDK</code> フォルダを、Unity Hub の <strong>Add</strong> からプロジェクトとして開きます。</li>
+  <li>メニューに <strong>Matie.companion</strong> が出ていれば準備は完了です。</li>
+</ol>
+<div class="note"><p>プロジェクトには、アプリとバージョンをそろえたパッケージ（URP 17.5.0・UniVRM・uLipSync）と lilToon が入っています。パッケージのバージョンは変えないでください。変えると、作ったキャラクターがアプリで正しく表示されないことがあります。</p></div>
+
+<h2 id="model"><span class="step">ステップ 2</span>モデルをシーンに置く</h2>
+<ol class="steps">
+  <li>モデル（FBX・VRM など）をプロジェクトに入れます。人型なら、インポートの設定の <strong>Rig</strong> を <strong>Humanoid</strong> にします（既定の動きを使えます）。</li>
+  <li>モデルをシーンに置きます。インポートしたモデルそのもの（FBX のアセット）はエクスポートできないので、シーンに置いたもの、またはそれをプレハブにしたものを使います。</li>
+  <li>次のことを確かめます。
+    <ul>
+      <li>モデルの正面が <strong>+Z</strong> を向いている（左右を向くのはアプリが行います）</li>
+      <li>ルートのオブジェクトの位置が足元になっている（ルートの位置を着地点として使います）</li>
+      <li>ルートのスケールがすべて正の値</li>
+    </ul>
+  </li>
+  <li>マテリアルのシェーダーは、URP の標準のシェーダー（<code>Universal Render Pipeline/Lit</code> など）か lilToon にします。それ以外のシェーダーは、アプリで表示できないことがあります。</li>
+</ol>
+
+<h2 id="exporter"><span class="step">ステップ 3</span>エクスポーターで設定する</h2>
+<ol class="steps">
+  <li>メニューの <strong>Matie.companion › Matie-CompanionSDK</strong> を開きます。エクスポーターのウィンドウが出ます。</li>
+  <li><strong>Target Model</strong> に、シーンのキャラクター（またはプレハブ）を入れます。</li>
+</ol>
+<p>入れると、キャラクターのルートに、足りない設定のコンポーネントを付けます。</p>
+<table>
+  <tr><th>コンポーネント</th><th>役割</th></tr>
+  <tr><td><code>CompanionDescripter</code></td><td>キャラクターの情報（名前・性格など）。<code>Animator</code> も一緒に付きます</td></tr>
+  <tr><td><code>CompanionAnimationSettings</code></td><td>動きの設定（<a href="#animation">アニメーション</a>）</td></tr>
+  <tr><td><code>SpeechBubbleAnchor</code></td><td>吹き出しの出る位置（左右の 2 つ）</td></tr>
+  <tr><td><code>CompanionFace</code></td><td>表情とリップシンク</td></tr>
+</table>
+<p>これらはエクスポートのときに取り除き、中身だけをデータとして書き出します。アプリに同じスクリプトがなくても動くようにするためです。</p>
+
+<h2 id="info"><span class="step">ステップ 4</span>キャラクターの情報を入れる</h2>
+<p>エクスポーターのウィンドウで、キャラクターの情報を入れます。どれも空でもエクスポートできますが、空のものは注意（<code>SDK-WARN-*</code>）が出ます。</p>
+<table>
+  <tr><th>項目</th><th>内容</th></tr>
+  <tr><td>名前</td><td>アプリに出るキャラクターの名前</td></tr>
+  <tr><td>呼び名</td><td>話しかけるときの名前。空なら名前を使います</td></tr>
+  <tr><td>ポートレート</td><td>アプリの一覧に出る画像。<strong>カメラから作成</strong>（シーンビューの見えている向き）か <strong>ファイルを読み込む</strong> で作ります</td></tr>
+  <tr><td>性格設定プロンプト</td><td>キャラクターの性格・口調。AI に渡します（例:「明るく、語尾に『〜だよ』を付けて話す」）</td></tr>
+  <tr><td>出現時のあいさつ</td><td>1 行に 1 つ。キャラクターが現れたときに、アプリがランダムに選んで話します</td></tr>
+  <tr><td>TTS・話者 ID・スタイル ID</td><td>声。アプリに登録してある音声合成のサービスから選び、話者とスタイルを入れます</td></tr>
+  <tr><td>エージェント</td><td>返事を考える AI。アプリに登録してあるサービスから選びます。「指定しない」ならアプリの既定です</td></tr>
+  <tr><td>起動ワード</td><td>「呼びかけで始める」のモードで、キャラクターを呼ぶ言葉（言語ごと）。空なら呼び名から作ります</td></tr>
+</table>
+<div class="note"><p>TTS とエージェントの選択肢は、この PC の DesktopAgent のデータから読みます。「DesktopAgent のデータ: 見つかりません」と出たら、DesktopAgent を一度起動してから <strong>読み直す</strong> を押すか、<strong>フォルダを選ぶ</strong> でデータのフォルダ（<code>%USERPROFILE%\AppData\LocalLow\jp.antem0613\DesktopAgent</code>）を選んでください。</p></div>
+
+<h2 id="bubble-face"><span class="step">ステップ 5</span>吹き出しと表情</h2>
+<p>ルートのオブジェクトを選ぶと、<code>CompanionDescripter</code> のインスペクターに、次の 2 つの欄が出ます。</p>
+<h3>吹き出しの基準点</h3>
+<p>吹き出しのしっぽの先の位置です。左右に 1 つずつ置き、キャラクターの左に出すときは左の点から、右に出すときは右の点から吹き出しが伸びます。</p>
+<ul>
+  <li><strong>セットアップ</strong> で、左右の点を頭の横に置きます。</li>
+  <li>シーンビューのハンドルで動かします。<strong>左を右へ写す（左右対称）</strong> で、片方を動かすだけで済みます。</li>
+  <li>シーンビューに、吹き出しの大きさの目安が出ます。顔に重ならない位置にしてください。</li>
+</ul>
+<h3>表情とリップシンク</h3>
+<ul>
+  <li><strong>セットアップ</strong> で、口の形（A・I・U・E・O）のシェイプキーを名前から探して割り当てます（VRChat・VRoid・MMD などの名前に対応）。見つからなかったものは、<code>CompanionFace</code> で選びます。</li>
+  <li>表情は、AI の返事の感情（neutral・happy・angry・sad・relaxed・surprised）ごとに、アニメーションクリップを <code>CompanionFace</code> に入れます。入れなかった感情では、表情は変わりません。</li>
+</ul>
+
+<h2 id="emulator"><span class="step">ステップ 6</span>エミュレーターで試す</h2>
+<p>シーンにキャラクターを置いたまま <strong>プレイモード</strong> に入ると、Game ビューに疑似デスクトップが出て、キャラクターがアプリと同じように動きます。エクスポートする前に、動きや吹き出しを確かめられます。</p>
+<table>
+  <tr><th>操作</th><th>内容</th></tr>
+  <tr><td>キャラクターをドラッグ</td><td>掴む（離すと落ちる）</td></tr>
+  <tr><td>キャラクターをクリック</td><td>クリックされたときの動き（<code>OnClicked</code>）</td></tr>
+  <tr><td>キャラクターの上でホイール</td><td>拡大・縮小</td></tr>
+  <tr><td>キャラクターを右クリック</td><td>デバッグ用のメニュー（行動の切り替え、話している・考えている、返事の感情など）</td></tr>
+  <tr><td>画面の下の「話しかける」</td><td>入れた文字を、キャラクターが吹き出しでそのまま返す（音声は出ません。口は文字の母音で動きます）</td></tr>
+  <tr><td>タスクバーの「＋ ウィンドウ」</td><td>疑似ウィンドウを足す。キャラクターがその上に座ります</td></tr>
+</table>
+<p>エミュレーターの入り切りは、メニューの <strong>Matie.companion › エミュレーター › プレイモードでエミュレートする</strong> です。<strong>キャラクターのウィンドウの枠を表示する</strong> で、キャラクターの描画の範囲（エフェクトがはみ出すと切れる範囲）を確かめられます。</p>
+<div class="warn"><p>シェーダーの抜け落ちや、アプリにないスクリプトの問題は、エミュレーターでは分かりません。最後は必ずエクスポートして、アプリで確かめてください。</p></div>
+
+<h2 id="export"><span class="step">ステップ 7</span>エクスポートする</h2>
+<ol class="steps">
+  <li>ウィンドウの下のエラーの一覧を確かめます。赤いもの（エラー）があるとエクスポートできません。黄色いもの（注意）はエクスポートできますが、内容を確かめてください。</li>
+  <li><strong>Export</strong> を押し、保存する場所を選びます。<code>&lt;名前&gt;.cmpn</code> のファイルができます。</li>
+  <li>完了のダイアログに、キャラクター ID と確かめてほしい点が出ます。</li>
+</ol>
+<div class="note">
+  <p><strong>キャラクター ID</strong> は、最初のエクスポートで決まり、<code>CompanionDescripter</code> に保存されます。同じキャラクターを直してエクスポートし直すと、同じ ID になり、アプリでは上書きになります。</p>
+  <p>キャラクターを複製して別のキャラクターを作るときは、エクスポートのときに新しい ID にするかを聞かれます。別のキャラクターにするなら、新しい ID を選んでください。</p>
+</div>
+
+<h2 id="import"><span class="step">ステップ 8</span>アプリに読み込む</h2>
+<ol class="steps">
+  <li>DesktopAgent の設定画面（<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>E</kbd>）の <strong>キャラ</strong> のページを開きます。</li>
+  <li><strong>キャラクターを追加</strong> を押し、<code>.cmpn</code> のファイルを選びます。</li>
+  <li>一覧に出たキャラクターの <strong>表示する</strong> を押します。</li>
+</ol>
+<p>表示しているキャラクターを上書きしたときは、アプリがいったん消して、新しいもので表示し直します。</p>
+<p>これで、キャラクターがデスクトップに出ます。ここから先は、動きや揺れを作り込んでいきます。</p>
+
+<h2 id="animation">アニメーション</h2>
+<p>キャラクターは、アプリが決めた行動（待機・歩き・座り・ウィンドウの上の座り・掴まれ・落下・着地）に合わせて動きます。何も設定しなければ、人型のキャラクターは SDK の既定の動きになります。</p>
+<p>自分の動きにしたいときは、<code>CompanionAnimationSettings</code> の状態ごとの <strong>Controller</strong> に、自分で作った AnimatorController を入れます。SDK がエクスポートのときに、行動の切り替えなどの遷移を足してくれるので、作るのは「その状態でどう動くか」だけです。</p>
+<ul>
+  <li>話している間の身振りは <strong>Gesture</strong>、表情は <strong>Expression</strong> のレイヤーに重ねられます。</li>
+  <li><code>IsSpeaking</code>・<code>IsThinking</code>・<code>OnClicked</code> などのパラメーターで、話している・クリックされたときに動きを変えられます。</li>
+  <li><strong>Actions</strong> で、待機・座り・歩きの選ばれやすさや長さをキャラクターごとに変えられます。</li>
+</ul>
+<p>作り方の詳しい説明は、同じフォルダの <a href="animation.md"><code>animation.md</code></a>（キャラクターのアニメーションの作り方）にあります。シチュエーション別の作り方と、困ったときの表があります。</p>
+
+<h2 id="spring">揺れモノ</h2>
+<p>髪・アクセサリー・しっぽなどを、キャラクターが動いたときに揺らせます。</p>
+<ul>
+  <li>揺らす骨の根元に <code>CompanionSpringBone</code> を付け、インスペクターの <strong>関節を並べる</strong> で、根元から先までの骨を並べます。</li>
+  <li><strong>プレビュー</strong> で、再生しなくても揺れ方を確かめられます。</li>
+  <li>体にめり込むときは、<code>CompanionSpringBoneCollider</code>（球かカプセル）を置き、<code>CompanionSpringBoneColliderGroup</code> にまとめて揺れモノから指します。</li>
+  <li>VRM のモデルなら、ヒエラルキーで右クリックして <strong>Matie.companion › VRM の揺れモノを変換</strong> で、VRM の揺れモノの設定をそのまま移せます。</li>
+  <li>ウィンドウが動いたとき（ドラッグ・歩き・落下）にどれだけ揺れるかは、<strong>Window Force</strong> で決めます。</li>
+</ul>
+
+<h2 id="effects">エフェクト</h2>
+<p>パーティクルなどのエフェクトを、アニメーターの状態に合わせて出せます。</p>
+<ol class="steps">
+  <li>キャラクターの下に、ParticleSystem などのエフェクトを置きます。最初は止めておきます（オブジェクトを非アクティブにするか、<strong>Play On Awake</strong> を切る）。</li>
+  <li>エフェクトを出したい状態に、Matie-CoreSDK の <code>CompanionEffectState</code> を付けます（Animator ウィンドウで状態を選び、<strong>Add Behaviour</strong>）。</li>
+  <li>エフェクトを選び、状態に入ったとき・出たときの動き（再生・停止など）を決めます。</li>
+</ol>
+<p>キャラクターのウィンドウからはみ出した部分は切れます。エミュレーターの「キャラクターのウィンドウの枠を表示する」で、範囲内に収まるか確かめてください。</p>
+
+<h2 id="rules">守ること</h2>
+<ul>
+  <li><strong>自分で書いたスクリプトを付けない。</strong> アプリには同じスクリプトがないため、エクスポートできません（<code>SDK-CHAR-006</code>）。アニメーターの状態に付けられるのは、Matie-CoreSDK のもの（<code>RandomMotionSelector</code>・<code>SetCharacterYOffset</code>・<code>CompanionEndState</code>・<code>CompanionEffectState</code>）だけです。</li>
+  <li><strong>キャラクターの外のものを指さない。</strong> 設定が指すオブジェクトは、キャラクターのルートの下に置いてください（<code>SDK-CHAR-007</code>）。</li>
+  <li><strong>歩きの動きに前進の移動を入れない。</strong> 移動はアプリが行います。その場で歩く動きにしてください。</li>
+  <li><strong>Unity とパッケージのバージョンを変えない。</strong> アプリと合わないと、読み込めないか、正しく表示されません。</li>
+</ul>
+
+<h2 id="trouble">困ったとき</h2>
+<table>
+  <tr><th>症状・コード</th><th>原因と対処</th></tr>
+  <tr><td>「インポートされたモデル(Model Prefab)です」と出る</td><td>FBX などのアセットを直接 Target Model に入れています。シーンに置いてから、そのオブジェクトを入れてください</td></tr>
+  <tr><td><code>SDK-CHAR-004</code></td><td>ルートの位置・回転・スケールがおかしい（スケールが 0 や負の値）。ルートの Transform を直してください</td></tr>
+  <tr><td><code>SDK-CHAR-006</code></td><td>アプリにないスクリプトが付いています。一覧に出たコンポーネントを外してください</td></tr>
+  <tr><td><code>SDK-ASSET-002</code></td><td>アプリで使えないシェーダーのマテリアルがあります。URP の標準のシェーダーか lilToon にしてください</td></tr>
+  <tr><td><code>SDK-COMPAT-002</code>（アプリで読み込めない）</td><td>アプリと違う Unity のバージョンで作っています。Unity 6000.5.9f1 で開き直してエクスポートしてください</td></tr>
+  <tr><td><code>SDK-COMPAT-003</code>（アプリで読み込めない）</td><td>アプリと合わない Matie-CoreSDK で作っています。SDK を新しくしてエクスポートし直してください</td></tr>
+  <tr><td><code>SDK-WARN-001</code>〜<code>005</code>・<code>016</code></td><td>TTS・ポートレート・呼び名・性格・エージェント・あいさつが空です。空のままでも動きます（アプリの既定になります）</td></tr>
+  <tr><td><code>SDK-ANIM-*</code>・アニメーションの注意</td><td><a href="animation.md"><code>animation.md</code></a> の「困ったとき」を見てください</td></tr>
+  <tr><td>アプリでキャラクターが紫・ピンクになる</td><td>シェーダーがバンドルに入っていません。マテリアルのシェーダーを見直してください</td></tr>
+  <tr><td>キャラクターが浮いている・沈んでいる</td><td>ルートの位置が足元になっていません。モデルを子にして、足の裏がルートの高さになるようにずらしてください</td></tr>
+  <tr><td>吹き出しが顔に重なる</td><td>吹き出しの基準点を、頭から少し離れた位置に動かしてください（<a href="#bubble-face">ステップ 5</a>）</td></tr>
+</table>
+<p>エミュレーターとアプリの違いの一覧は、DesktopAgent のリポジトリの <code>docs/sdk-emulator.md</code>、仕様の詳細は <code>docs/spec/sdk.md</code> にあります。</p>
+</main>
+</div>
+</body>
+</html>

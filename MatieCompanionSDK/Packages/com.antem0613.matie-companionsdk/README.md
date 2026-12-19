@@ -2,6 +2,7 @@
 
 DesktopAgent のキャラクターを作り、キャラクターのパッケージ（`.cmpn`）として出力するためのパッケージです。
 
+- **はじめての人向けのチュートリアル**: `Documentation/tutorial.html`（ブラウザーで開く。モデルを置いてから、アプリに読み込むまで）
 - **エクスポーター**: メニュー「Matie.companion/Matie-CompanionSDK」
 - **アニメーションの作り方**: `Documentation/animation.md`
 - **エミュレーター**: プレイモードで、キャラクターの動きを疑似デスクトップの上で確かめる（下記）
