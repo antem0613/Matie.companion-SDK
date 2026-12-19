@@ -4,7 +4,7 @@ DesktopAgent のキャラクターを作り、キャラクターのパッケー�
 
 - **はじめての人向けのチュートリアル**: `Documentation/tutorial.html`（ブラウザーで開く。モデルを置いてから、アプリに読み込むまで）
 - **エクスポーター**: メニュー「Matie.companion/Matie-CompanionSDK」
-- **アニメーションの作り方**: `Documentation/animation.md`
+- **アニメーションの作り方**: `Documentation/animation.html`（ブラウザーで開く）
 - **エミュレーター**: プレイモードで、キャラクターの動きを疑似デスクトップの上で確かめる（下記）
 
 ## エミュレーター

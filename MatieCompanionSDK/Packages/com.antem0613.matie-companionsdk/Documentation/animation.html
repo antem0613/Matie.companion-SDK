@@ -1,0 +1,469 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>キャラクターのアニメーションの作り方（Matie-CompanionSDK）</title>
+<style>
+  :root {
+    --bg: #f7f7f9; --surface: #ffffff; --text: #1d1f24; --muted: #5b6070; --line: #dfe1e7;
+    --accent: #2c68d6; --accent-soft: #e8effc; --warn-bg: #fff6e0; --warn-line: #e8c15a; --code-bg: #f0f1f4;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #17181c; --surface: #1f2129; --text: #ececf1; --muted: #a8adba; --line: #343744;
+      --accent: #7aa7f5; --accent-soft: #23314d; --warn-bg: #3a3220; --warn-line: #8c7330; --code-bg: #2a2c35;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font-family: "Noto Sans JP", "Yu Gothic UI", "Meiryo", system-ui, sans-serif;
+    font-size: 16px; line-height: 1.8;
+  }
+  .layout { display: grid; grid-template-columns: 240px minmax(0, 1fr); max-width: 1120px; margin: 0 auto; }
+  nav {
+    position: sticky; top: 0; align-self: start; height: 100vh; overflow-y: auto;
+    padding: 32px 16px 32px 24px; border-right: 1px solid var(--line); font-size: 14px;
+  }
+  nav .brand { font-weight: 700; font-size: 16px; margin-bottom: 16px; }
+  nav ol { list-style: none; margin: 0; padding: 0; }
+  nav li { margin: 2px 0; }
+  nav a { display: block; padding: 4px 8px; border-radius: 6px; color: var(--muted); text-decoration: none; }
+  nav a:hover { background: var(--accent-soft); color: var(--text); }
+  main { padding: 40px 48px 80px; min-width: 0; }
+  h1 { font-size: 30px; margin: 0 0 8px; line-height: 1.4; }
+  .lead { color: var(--muted); margin: 0 0 32px; }
+  h2 { font-size: 22px; margin: 48px 0 12px; padding-top: 8px; border-top: 1px solid var(--line); line-height: 1.5; }
+  h3 { font-size: 17px; margin: 28px 0 8px; }
+  p, ul, ol { margin: 0 0 14px; }
+  ul, ol { padding-left: 1.4em; }
+  li { margin: 4px 0; }
+  a { color: var(--accent); }
+  code, kbd {
+    font-family: "Cascadia Mono", Consolas, monospace; font-size: 0.9em;
+    background: var(--code-bg); border-radius: 4px; padding: 1px 6px;
+  }
+  kbd { border: 1px solid var(--line); border-bottom-width: 2px; }
+  pre { background: var(--code-bg); border-radius: 8px; padding: 12px 16px; overflow-x: auto; }
+  pre code { background: none; padding: 0; }
+  table { border-collapse: collapse; width: 100%; margin: 0 0 16px; font-size: 15px; }
+  th, td { border: 1px solid var(--line); padding: 8px 12px; text-align: left; vertical-align: top; }
+  th { background: var(--surface); font-weight: 600; white-space: nowrap; }
+  .note, .warn { border-radius: 8px; padding: 12px 16px; margin: 0 0 16px; border-left: 4px solid; }
+  .note { background: var(--accent-soft); border-color: var(--accent); }
+  .warn { background: var(--warn-bg); border-color: var(--warn-line); }
+  .note p:last-child, .warn p:last-child { margin-bottom: 0; }
+  .steps > li { margin-bottom: 10px; }
+  .step { display: inline-block; font-size: 13px; font-weight: 700; color: var(--accent); background: var(--accent-soft);
+    border-radius: 999px; padding: 0 10px; margin-right: 8px; vertical-align: 2px; }
+  nav .group { margin: 16px 0 4px 8px; font-size: 12px; color: var(--muted); font-weight: 700; }
+  @media (max-width: 800px) {
+    .layout { grid-template-columns: 1fr; }
+    nav { position: static; height: auto; border-right: none; border-bottom: 1px solid var(--line); }
+    main { padding: 24px 20px 64px; }
+  }
+  .table-wrap { overflow-x: auto; margin: 0 0 16px; }
+  .table-wrap table { margin: 0; }
+</style>
+</head>
+<body>
+<div class="layout">
+<nav aria-label="目次">
+  <div class="brand">キャラクターのアニメーションの作り方</div>
+  <ol>
+    <li><a href="tutorial.html">← キャラクターの作り方</a></li>
+  </ol>
+  <div class="group">このページ</div>
+  <ol>
+    <li><a href="#h1">しくみ</a></li>
+    <li><a href="#h2">設定のしかた</a></li>
+    <li><a href="#h3">シチュエーション別の作り方</a></li>
+    <li><a href="#h20">行動の選ばれ方を変える</a></li>
+    <li><a href="#h21">やってはいけないこと</a></li>
+    <li><a href="#trouble">困ったとき</a></li>
+    <li><a href="#h23">詳しい仕様</a></li>
+  </ol>
+</nav>
+<main>
+<h1>キャラクターのアニメーションの作り方</h1>
+<p class="lead">DesktopAgent のキャラクターに、自分で作った動きを付ける方法をまとめます。対象は Matie-CompanionSDK 0.4.0 以降です。</p>
+
+<h2 id="h1">しくみ</h2>
+<p>キャラクターは、アプリが決めた行動（待機・歩き・座りなど）に合わせて動きます。行動を決めるのはアプリで、アニメーターはそれに合わせて動きを再生するだけです。</p>
+<p>キャラクターのアニメーターのコントローラーは、エクスポート時に SDK が作ります。中身は次の 7 つの「状態」でできています。</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>状態</th>
+<th>いつ再生されるか</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>待機（Idle）</td>
+<td>地面で何もしていないとき</td>
+</tr>
+<tr>
+<td>歩き（Walk）</td>
+<td>画面の下を歩いているとき（移動はアプリがウィンドウを動かして行う）</td>
+</tr>
+<tr>
+<td>座り（Sit）</td>
+<td>地面で座る・寝そべるとき</td>
+</tr>
+<tr>
+<td>ウィンドウの上の座り（WindowSit）</td>
+<td>ほかのアプリのウィンドウの上に乗っているとき</td>
+</tr>
+<tr>
+<td>掴まれ（Grabbed）</td>
+<td>マウスでドラッグされている間</td>
+</tr>
+<tr>
+<td>落下（Falling）</td>
+<td>落ちている間</td>
+</tr>
+<tr>
+<td>着地（Landing）</td>
+<td>掴まれ・落下のあと、地面に着いたとき（動きが終わったら次の行動へ）</td>
+</tr>
+</tbody>
+</table></div>
+<p>それぞれの状態の動きは、次のどちらかになります。</p>
+<ul>
+<li><strong>既定の動き</strong>: SDK に入っている動き（Humanoid のキャラクターだけ）</li>
+<li><strong>自分の動き</strong>: 状態ごとに、自分で作った AnimatorController を指定する</li>
+</ul>
+<p>自分の AnimatorController を指定すると、SDK はそのベースレイヤーの中身を、その状態の中にそのまま差し込みます。そのうえで、次のものを SDK が自動で足します。</p>
+<ul>
+<li>行動が変わったら抜ける遷移（すべての状態から）</li>
+<li>掴まれた・落ちたら、すぐ抜ける遷移（すべての状態から）</li>
+<li>アプリへの合図（どの状態に入ったかを知らせるもの）</li>
+<li>歩きのタグ（<code>Walk</code>）</li>
+</ul>
+<p>そのため、作るのは「その状態でどう動くか」だけで構いません。</p>
+<h2 id="h2">設定のしかた</h2>
+<ol>
+<li>キャラクターのルート（<code>CompanionDescripter</code> を付けたオブジェクト）に <code>CompanionAnimationSettings</code> を付けます。</li>
+<li>自分の動きにしたい状態の <strong>Controller</strong> に、自分で作った AnimatorController を入れます。空の状態は既定の動きになります。</li>
+<li>いつもどおりエクスポートします。</li>
+</ol>
+<p>立ち上がるなど、行動が変わったときに見せる動きは、コントローラーの中で「終わりの状態」の印を付けて作ります（後述）。</p>
+<p>状態とは別に、行動の動きの上に重ねる「レイヤー」を 2 つ設定できます（<strong>Gesture</strong>・<strong>Expression</strong>。後述）。</p>
+<p>キャラクターの Animator にもともとコントローラーを設定していても、それは使いません。エクスポート時に、SDK が作ったコントローラーに置き換えます（完了のダイアログに注意が出ます）。</p>
+<h2 id="h3">シチュエーション別の作り方</h2>
+<h3 id="h4">何も設定しない（既定の動きを使う）</h3>
+<p><code>CompanionAnimationSettings</code> を付けないか、すべての Controller を空にします。</p>
+<ul>
+<li>Humanoid のキャラクターは、すべて既定の動きになります。</li>
+<li>Generic のキャラクターは、どの状態も動きのない状態になります（既定の動きは Humanoid 用のため）。動きがなくても、歩き・落下などの行動はアプリが行います。</li>
+</ul>
+<div class="note"><p>既定の動きは準備中です。今の版では、SDK のプロジェクトの中にある同じ名前のクリップを探して使います。見つからないクリップがあると、その部分は動きのない状態になり、完了のダイアログに名前が出ます。</p>
+</div>
+<h3 id="h5">1 つの状態だけ、クリップ 1 本の動きにする</h3>
+<p>例: 歩きを自分の歩きモーションにする。</p>
+<ol>
+<li>新しい AnimatorController を作ります（例: <code>MyWalk.controller</code>）。</li>
+<li>ベースレイヤーに状態を 1 つ作り、歩きのクリップを入れます。これが Entry からつながる既定の状態（オレンジ色）になります。</li>
+<li>クリップの <strong>Loop Time</strong> を有効にします（ループさせないと、最後のポーズで止まります）。</li>
+<li><code>CompanionAnimationSettings</code> の <strong>Walk → Controller</strong> に <code>MyWalk.controller</code> を入れます。</li>
+</ol>
+<p>Exit への遷移は作らなくて構いません。</p>
+<p>歩きの動きは、次のように作ってください。</p>
+<ul>
+<li>その場で歩く動きにする（前に進む移動を含めない。ルートモーションは使わない）</li>
+<li>正面（+Z）を向いて歩く動きにする（左右を向くのはアプリが行う）</li>
+</ul>
+<h3 id="h6">待機で、いくつかの動きをランダムに切り替える</h3>
+<p>MatieCoreSDK の <code>RandomMotionSelector</code> を使います。</p>
+<ol>
+<li>AnimatorController に int のパラメーターを作ります（例: <code>MyIdleIndex</code>）。</li>
+<li>「選ぶ」ための状態（例: <code>Choose</code>）を作り、既定の状態にします。この状態にも、待っている間の動き（息をするなど）を入れておきます。</li>
+<li><code>Choose</code> に <code>RandomMotionSelector</code> を付けます。<ul>
+<li><strong>Parameter Name</strong>: <code>MyIdleIndex</code></li>
+<li><strong>Weights</strong>: 候補ごとの重み（候補が 3 つなら要素を 3 つ。例: 1, 1, 2）</li>
+<li><strong>Avoid Repeat</strong>: 直前と同じ動きを避けるなら有効にする</li>
+</ul>
+</li>
+<li>候補の状態（<code>Idle0</code>・<code>Idle1</code>・<code>Idle2</code>）を作り、<code>Choose</code> から <code>MyIdleIndex == 0</code>・<code>== 1</code>・<code>== 2</code> の条件で遷移させます。終了時間（Has Exit Time）を有効にすると、待っている動きが終わってから切り替わります。</li>
+<li>候補の状態から <code>Choose</code> に、終了時間ありで戻します。</li>
+</ol>
+<p>候補 i を選ぶと、パラメーターに i が入ります。番号の意味は、どの状態でも同じです。</p>
+<p><strong>Stay Weight</strong>（「とどまる」の重み）に値を入れると、とどまるを選んだときに -1 が入ります。-1 に対応する遷移を作らなければ、その状態にとどまります。</p>
+<h3 id="h7">座る → 座ったまま → 立つ（終わりの動きを見せる）</h3>
+<p>座りや寝そべりのように、行動が変わったときに「立ち上がる」動きを見せたい場合は、「終わりの状態」を使います。</p>
+<ol>
+<li>状態を 3 つ作ります: <code>SitDown</code>（座る）→ <code>SitLoop</code>（座ったまま）→ <code>StandUp</code>（立つ）。</li>
+<li><code>SitDown</code> を既定の状態にし、<code>SitDown</code> から <code>SitLoop</code> へ終了時間ありで遷移させます。</li>
+<li><code>SitLoop</code> のクリップはループさせます。</li>
+<li><code>StandUp</code> に MatieCoreSDK の <code>CompanionEndState</code> を付けます（Inspector の <strong>Add Behaviour</strong>）。これが「終わりの状態」の印です。</li>
+<li><code>SitLoop</code> から <code>StandUp</code> へ遷移を引きます。条件は付けなくて構いません。</li>
+<li><code>StandUp</code> から出る遷移は作りません。</li>
+</ol>
+<p>SDK は、終わりの状態へ引いた遷移に「行動が変わった」条件を足します。行動が変わると <code>SitLoop</code> から <code>StandUp</code> に移り、その動きが終わってから抜けます。立ち上がり終えるまで、アプリは次の行動（歩きの移動など）を始めません。</p>
+<ul>
+<li>終わりの状態への遷移の <strong>Has Exit Time</strong> は、SDK が外します（行動が変わったら、すぐ終わりの動きへ移る）。</li>
+<li>終わりの状態へ遷移を引いていない状態（この例では <code>SitDown</code>）にいるときに行動が変わると、終わりの動きなしですぐ抜けます。座り始めの途中でも立つ動きを見せたいなら、<code>SitDown</code> からも <code>StandUp</code> へ遷移を引いてください。</li>
+<li>掴まれた・落ちたときは、終わりの状態を待たずにすぐ抜けます。</li>
+</ul>
+<h3 id="h8">座り方をランダムに選び、座り方ごとに立ち方を変える</h3>
+<p>終わりの状態は、中身の中にいくつ作っても構いません。座り方ごとに、それぞれの立ち方を用意できます。</p>
+<ol>
+<li>座り方ごとに、座る → 座ったまま → 立つ の状態を作ります（例: <code>ChairA_Loop</code> → <code>ChairA_StandUp</code>、<code>FloorB_Loop</code> → <code>FloorB_StandUp</code>）。</li>
+<li>どの座り方にするかは、<code>RandomMotionSelector</code> で選びます（「待機で、いくつかの動きをランダムに切り替える」と同じ作り方）。</li>
+<li>立つ状態（<code>ChairA_StandUp</code>・<code>FloorB_StandUp</code>）のそれぞれに <code>CompanionEndState</code> を付けます。</li>
+<li>座ったままの状態から、その座り方の立つ状態へ遷移を引きます（<code>ChairA_Loop</code> → <code>ChairA_StandUp</code>、<code>FloorB_Loop</code> → <code>FloorB_StandUp</code>）。</li>
+</ol>
+<p>1 つの状態から、条件を変えて複数の終わりの状態へ遷移を引くこともできます。遷移に付けた条件はそのまま残り、SDK が「行動が変わった」条件を足します。どの条件も合わなければ、終わりの動きなしで抜けます。</p>
+<h3 id="h9">座っている間、キャラクターを下げる</h3>
+<p>床に座る・寝そべるときに、キャラクターが浮いて見える場合は、MatieCoreSDK の <code>SetCharacterYOffset</code> を使います。</p>
+<ul>
+<li>下げたい状態（座り始めの状態など）に <code>SetCharacterYOffset</code> を付け、<strong>Y Offset</strong> に下げる量を入れます（例: -0.45）。値はモデルのローカルの長さです。身長に合わせて調整してください。</li>
+<li>立つ状態（終わりの状態など）には <code>SetCharacterYOffset</code> を付け、<strong>Use Default Offset</strong> を有効にします（下げるのをやめる）。</li>
+</ul>
+<p>待機・歩き・掴まれ・落下に入ると、アプリが自動で元に戻します。</p>
+<h3 id="h10">掴まれ・落下</h3>
+<ul>
+<li><strong>掴まれ</strong>: ドラッグされている間ずっと再生されます。ポーズを保つなら、ループしないクリップで構いません（最後のポーズで止まります）。じたばたさせるならループさせます。</li>
+<li><strong>落下</strong>: 落ちている間ずっと再生されます。ループさせるのが基本です。</li>
+</ul>
+<p>どちらも、離された・着地したら SDK が足した遷移で抜けます。</p>
+<h3 id="h11">着地</h3>
+<p>着地は「動きが終わったら抜ける」状態です。</p>
+<ul>
+<li>状態が 1 つなら、その動きが終わったら抜けます。</li>
+<li>状態が複数あるなら、最後に再生する状態に <code>CompanionEndState</code> を付け、そこまでの遷移はいつもどおり（終了時間ありなど）引いてください。印を付けた状態の動きが終わったら抜けます。着地では、終わりの状態への遷移に SDK は条件を足しません。</li>
+</ul>
+<h3 id="h12">ウィンドウの上の座り</h3>
+<p>ほかのアプリのウィンドウの上端に腰かけている間の動きです。足をぶらぶらさせるなど、縁に座る動きが合います。作り方は「座り」と同じです。</p>
+<h3 id="h13">話している・考えているときに動きを変える</h3>
+<p>アプリが設定するパラメーターを、遷移の条件に使えます。使うときは、自分の AnimatorController にも <strong>同じ名前・同じ型</strong> のパラメーターを作ってください。</p>
+<p>例: 待機中、話している間だけ身振りをする。</p>
+<ol>
+<li>AnimatorController に bool の <code>IsSpeaking</code> を作ります。</li>
+<li>待機の中に <code>Talking</code> の状態を作り、<code>IsSpeaking</code> が true になったら移り、false になったら戻る遷移を作ります。</li>
+</ol>
+<p>使えるパラメーター:</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>名前</th>
+<th>型</th>
+<th>意味</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>IsSpeaking</code></td>
+<td>bool</td>
+<td>話している（音声の再生中）</td>
+</tr>
+<tr>
+<td><code>IsThinking</code></td>
+<td>bool</td>
+<td>返事を考えている</td>
+</tr>
+<tr>
+<td><code>Facing</code></td>
+<td>int</td>
+<td>向き（-1 左・0 正面・1 右）</td>
+</tr>
+<tr>
+<td><code>AgentActivity</code></td>
+<td>int</td>
+<td>エージェントの作業内容（0 は作業なし。番号の意味はエージェントが決める）</td>
+</tr>
+<tr>
+<td><code>OnClicked</code></td>
+<td>trigger</td>
+<td>クリックされた</td>
+</tr>
+<tr>
+<td><code>OnTalkedTo</code></td>
+<td>trigger</td>
+<td>話しかけられた</td>
+</tr>
+<tr>
+<td><code>OnLanded</code></td>
+<td>trigger</td>
+<td>着地した</td>
+</tr>
+<tr>
+<td><code>OnSpawned</code></td>
+<td>trigger</td>
+<td>現れた</td>
+</tr>
+<tr>
+<td><code>GroundAction</code></td>
+<td>int</td>
+<td>今の地面の行動（0 待機・1 歩き・2 座り）</td>
+</tr>
+<tr>
+<td><code>IsOnWindow</code></td>
+<td>bool</td>
+<td>ウィンドウの上にいる</td>
+</tr>
+<tr>
+<td><code>IsGrabbed</code></td>
+<td>bool</td>
+<td>掴まれている</td>
+</tr>
+<tr>
+<td><code>IsFalling</code></td>
+<td>bool</td>
+<td>落下中</td>
+</tr>
+</tbody>
+</table></div>
+<p>これらの名前は、ほかの用途に使えません（予約名）。違う型で作ると、エクスポートできません（<code>SDK-ANIM-001</code>）。</p>
+<p>行動に関係なく身振りや表情を変えたい場合は、次の「レイヤー」を使います。</p>
+<h3 id="h14">行動の動きの上に、身振りを重ねる（ジェスチャーのレイヤー）</h3>
+<p>例: 何をしていても、話している間は手を動かす。</p>
+<ol>
+<li>新しい AnimatorController を作ります（例: <code>MyGesture.controller</code>）。</li>
+<li>ベースレイヤーに、何もしない状態（<code>Rest</code>。動きは空のまま）を作り、既定の状態にします。</li>
+<li>身振りの状態（<code>Talk</code>）を作り、<code>IsSpeaking</code> が true になったら移り、false になったら <code>Rest</code> に戻る遷移を作ります（bool の <code>IsSpeaking</code> をパラメーターに作る）。</li>
+<li>動かす部位だけを選んだアバターマスクを作ります（Humanoid なら、両腕と両手だけ有効にするなど）。</li>
+<li>Animator ウィンドウの Layers タブで、ベースレイヤーの歯車から <strong>Mask</strong> にそのマスクを入れます。</li>
+<li><code>CompanionAnimationSettings</code> の <strong>Gesture</strong> の <strong>Controller</strong> に <code>MyGesture.controller</code> を入れます。</li>
+</ol>
+<p>SDK は、このベースレイヤーを、状態の動きの上に重ねるレイヤー（上書き・重み 1）として足します。</p>
+<ul>
+<li>何もしない状態にいる間は、下の行動の動きがそのまま見えます。</li>
+<li>身振りの状態にいる間は、マスクで選んだ部位だけが身振りの動きになり、ほかの部位は行動の動き（歩きなど）のままです。</li>
+<li>ベースレイヤーの <strong>Mask</strong> が空だと、身振りの間は全身が上書きされます。</li>
+<li>ベースレイヤーの Weight・Blending の設定は使いません（重み 1・上書きになります）。</li>
+<li>レイヤーの中では、Any State からの遷移を使えます（そのレイヤーの中だけに効くため）。</li>
+<li>行動が変わっても、レイヤーは抜けません。いつ戻るかは、自分で遷移を作ってください。</li>
+</ul>
+<p><strong>Entry と Exit の扱い</strong></p>
+<p>レイヤーの Entry と Exit は、Unity の普通のレイヤーと同じに働きます（状態の中身と違い、SDK は遷移を足しません）。</p>
+<ul>
+<li>レイヤーは、キャラクターが現れたときに Entry から始まり、既定の状態（オレンジ色）に入ります。</li>
+<li>Exit へ遷移すると Entry に戻り、もう一度既定の状態に入ります。身振りの状態から戻すときは、何もしない状態へ遷移を引くか、Exit へ遷移を引いてください。</li>
+<li>Entry からの遷移は、Entry を通るとき（現れたとき・Exit したあと）にしか評価されません。普段のきっかけ（<code>IsSpeaking</code>・<code>OnClicked</code> など）は、何もしない状態か Any State からの遷移で書いてください。</li>
+<li>Any State からの遷移では、<strong>Has Exit Time</strong> を外してください（きっかけが来たらすぐ移るため）。</li>
+</ul>
+<p><strong>必ず戻る遷移を作る</strong></p>
+<p>身振りの状態には、何もしない状態（または Exit）へ戻る遷移を必ず作ってください。戻る遷移がないと、レイヤーはその状態で止まり、重み 1 で上書きし続けます。下で行動の動きが進んでいても、見た目は止まったポーズのままになります（エクスポート時に <code>SDK-WARN-015</code> の注意が出ます）。</p>
+<p>例: クリックしたらポーズを取る。</p>
+<ol>
+<li>何もしない状態 <code>Rest</code>（既定の状態。動きは空）と、ポーズの状態 <code>Pose</code> を作ります。</li>
+<li>Any State から <code>Pose</code> へ、<code>OnClicked</code> の条件で遷移を引きます（<strong>Has Exit Time</strong> は外す）。</li>
+<li><code>Pose</code> から <code>Rest</code> へ、<strong>Has Exit Time</strong> ありの遷移を引きます（Exit Time は 0.9 前後）。</li>
+</ol>
+<h3 id="h15">表情を変える（表情のレイヤー）</h3>
+<p>例: 考えている間は困り顔にする。</p>
+<ol>
+<li>新しい AnimatorController を作り、ベースレイヤーに、何もしない状態（動きは空）と、表情の状態を作ります。</li>
+<li>表情のクリップには、顔のメッシュのブレンドシェイプだけを入れます。</li>
+<li><code>IsThinking</code> などの条件で、表情の状態へ移り、戻る遷移を作ります。</li>
+<li><code>CompanionAnimationSettings</code> の <strong>Expression</strong> の <strong>Controller</strong> に入れます。</li>
+</ol>
+<p>表情のレイヤーは、ジェスチャーのさらに上に重なります。ブレンドシェイプ以外（骨の位置・回転など）を動かすクリップを入れると、エクスポート時に注意が出ます。行動の動きを上書きしてしまうためです。</p>
+<h3 id="h16">応答の感情で表情を変える（CompanionFace）</h3>
+<p>エージェントの応答の感情（neutral・happy・angry・sad・relaxed・surprised）で表情を変えるには、<code>CompanionFace</code> の感情ごとの欄にアニメーションクリップを入れます。</p>
+<ul>
+<li>クリップはループ再生します。ループしないクリップは、ループするようにした複製をエクスポート時にコントローラーへ入れます。</li>
+<li>感情の強さでクリップを混ぜます。クリップを入れていない感情（たとえば neutral）の分は、下のレイヤー（まばたきなど）がそのまま見えます。</li>
+<li>エクスポート時に、上の「表情のレイヤー」よりさらに上へ、表情のクリップのレイヤー（<code>Emotion</code>）を足します。ブレンドシェイプ以外も動かせますが、動かしたものは行動の動きを上書きします。</li>
+<li>口の形（リップシンク）は、アニメーションのあとにシェイプキーへ足します。表情のクリップで口を少し開けておくこともできます。</li>
+</ul>
+<h3 id="h17">クリックされたら反応する</h3>
+<p>例: 待機中にクリックされたら手を振る。</p>
+<ol>
+<li>trigger の <code>OnClicked</code> を作ります。</li>
+<li>待機の中に <code>Wave</code> の状態を作り、待機中の状態から <code>OnClicked</code> の条件で <code>Wave</code> へ、<code>Wave</code> から終了時間ありで元の状態へ戻します。</li>
+</ol>
+<p>トリガーは、発火してから 0.3 秒の間に遷移で使われなければ、アプリが消します。そのとき反応できる状態（この例では待機の中で <code>OnClicked</code> の遷移がある状態）にいなければ、反応しません。歩いている間などにも反応させたい場合は、その状態の中身にも同じ遷移を作ってください。</p>
+<h3 id="h18">Generic のキャラクター</h3>
+<p>既定の動きを使えないので、動かしたい状態にはすべて自分の AnimatorController を指定します。指定しなかった状態は動きのない状態になります（その間も行動は続きます）。</p>
+<p>クリップは、そのキャラクターのボーン構成で作った Generic のクリップを使ってください。</p>
+<h3 id="h19">別のキャラクター用に作ったコントローラーを流用する</h3>
+<p>AnimatorController はキャラクターをまたいで使えます。Humanoid のクリップなら、ほかの Humanoid のキャラクターにもそのまま使えます。</p>
+<p>AnimatorOverrideController（クリップだけを差し替える仕組み）は使えません。指定するとエクスポートできません（<code>SDK-ANIM-003</code>）。クリップを差し替えたい場合は、AnimatorController を複製して中のクリップを変えてください。</p>
+<h2 id="h20">行動の選ばれ方を変える</h2>
+<p>待機・歩き・座りのどれを選ぶか、どれだけ続けるかは、アプリが決めます。キャラクターごとに変えたい場合は、<code>CompanionAnimationSettings</code> の <strong>Actions</strong> を使います。</p>
+<ol>
+<li><strong>Enabled</strong> を有効にします（無効なら、ここの値は使わず、アプリの既定値になります）。</li>
+<li>待機・座り・歩きの行のそれぞれに値を入れます。<ul>
+<li><strong>Weight</strong>: 次の行動を選ぶときの重み。大きいほど選ばれやすくなります。0 にすると、その行動を選びません。</li>
+<li><strong>Min</strong>・<strong>Max</strong>: 待機と座りでは、続ける秒数の範囲。歩きでは、1 回に歩く距離の範囲（画面のピクセル）。</li>
+</ul>
+</li>
+</ol>
+<p>初期値は、アプリの既定値と同じです（待機 1.5〜3.5 秒、座り 2〜4.5 秒、歩き 120〜520 ピクセル、重みはすべて 1）。</p>
+<p>例: よく座っているキャラクターにするなら、Sit の Weight を 3、Min・Max を 6・15 にします。</p>
+<h2 id="h21">やってはいけないこと</h2>
+<ul>
+<li><strong>状態の中身で Any State からの遷移を使う</strong>: 差し込むときに取り除きます（注意が出ます）。Any State の遷移はキャラクター全体に効いてしまうためです。中の状態どうしの遷移を使ってください（ジェスチャー・表情のレイヤーでは使えます）。</li>
+<li><strong>自分で書いたスクリプト（StateMachineBehaviour）を状態に付ける</strong>: アプリ側には同じスクリプトがないため、動きません。エクスポートできません（<code>SDK-ANIM-002</code>）。使えるのは MatieCoreSDK のもの（<code>RandomMotionSelector</code>・<code>SetCharacterYOffset</code>・<code>CompanionEndState</code>）だけです。</li>
+<li><strong>ベースレイヤー以外に中身を作る</strong>: 差し込むのはベースレイヤーだけです。</li>
+<li><strong>歩きの動きに前進の移動を入れる</strong>: キャラクターの移動はアプリがウィンドウを動かして行います。動きの中で前に進むと、ずれて見えます。</li>
+</ul>
+<h2 id="trouble">困ったとき</h2>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>症状</th>
+<th>原因と対処</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>動きが途中で止まって見える</td>
+<td>クリップがループしていない。Loop Time を有効にするか、自分自身への遷移を付ける</td>
+</tr>
+<tr>
+<td>立ち上がる前に歩き出す</td>
+<td>立つ状態に <code>CompanionEndState</code> を付けていないか、そのときいた状態から立つ状態へ遷移を引いていない</td>
+</tr>
+<tr>
+<td>立つ動きが、座り方と合わない</td>
+<td>座り方ごとに立つ状態を作り、それぞれの座ったままの状態から、合う立つ状態へ遷移を引く</td>
+</tr>
+<tr>
+<td>同じ状態に入り直して、動きの最初が繰り返される</td>
+<td>中身の中に Exit への遷移がある。行動が変わっていないのに Exit へ抜けると、同じ状態の最初からやり直しになる。Exit への遷移を消す（着地は除く）</td>
+</tr>
+<tr>
+<td>歩きの向きがおかしい</td>
+<td>歩きの動きが正面（+Z）向きでない。正面を向いて歩く動きにする</td>
+</tr>
+<tr>
+<td><code>SDK-ANIM-001</code> でエクスポートできない</td>
+<td>予約名のパラメーターを違う型で作っている。上の表の型に合わせる</td>
+</tr>
+<tr>
+<td><code>SDK-ANIM-002</code> でエクスポートできない</td>
+<td>MatieCoreSDK にない StateMachineBehaviour が付いている。取り外す</td>
+</tr>
+<tr>
+<td><code>SDK-ANIM-003</code> でエクスポートできない</td>
+<td>AnimatorOverrideController を指定している。AnimatorController を指定する</td>
+</tr>
+<tr>
+<td><code>SDK-WARN-006</code> の注意が出る</td>
+<td>状態の中身で Any State の遷移を使っている。中の状態どうしの遷移に置き換える</td>
+</tr>
+<tr>
+<td>身振りの間、歩きの足も止まる</td>
+<td>ジェスチャーのコントローラーのベースレイヤーに <strong>Mask</strong> がなく、全身が上書きされている。動かす部位だけのマスクを入れる</td>
+</tr>
+<tr>
+<td><code>SDK-WARN-011</code> の注意が出る</td>
+<td>表情のクリップが骨などを動かしている。ブレンドシェイプだけにする</td>
+</tr>
+<tr>
+<td>身振りのあと、動きが止まったままになる（<code>SDK-WARN-015</code> の注意が出る）</td>
+<td>ジェスチャーのレイヤーの状態から戻る遷移がない。何もしない状態か Exit へ、終了時間ありの遷移を引く</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="h23">詳しい仕様</h2>
+<p>DesktopAgent のリポジトリの <code>docs/spec/sdk.md</code> §2.5 を参照してください。</p>
+</main>
+</div>
+</body>
+</html>
