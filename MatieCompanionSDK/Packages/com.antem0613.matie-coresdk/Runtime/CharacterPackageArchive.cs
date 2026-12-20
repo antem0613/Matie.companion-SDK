@@ -131,7 +131,7 @@ namespace Antem0613.MatieCoreSDK
                         if (CharacterPackageValidator.HasErrors(result.Issues)) return result;
                     }
 
-                    var actual = new Dictionary<string, string>(StringComparer.Ordinal);
+                    var actual = new HashSet<string>(StringComparer.Ordinal);
                     foreach (var entry in zip.Entries)
                     {
                         // フォルダのエントリ（名前が / で終わる）とマニフェスト自身は一覧の対象外
@@ -140,10 +140,7 @@ namespace Antem0613.MatieCoreSDK
                             continue;
                         }
 
-                        using (var stream = entry.Open())
-                        {
-                            actual[entry.FullName] = ComputeSha256(stream);
-                        }
+                        actual.Add(entry.FullName);
                     }
 
                     CharacterPackageValidator.VerifyFiles(manifest, actual, result.Issues);

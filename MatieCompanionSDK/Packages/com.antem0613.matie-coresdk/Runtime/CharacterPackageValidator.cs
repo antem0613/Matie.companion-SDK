@@ -15,8 +15,10 @@ namespace Antem0613.MatieCoreSDK
 
         public const string PackageNotSingleFile = "SDK-PACKAGE-001";
         public const string PackageInvalidExtension = "SDK-PACKAGE-002";
+        /// <summary>廃止（2026-12-21）。書き換えの検出をやめたので、読み込みでは返さない。古い版との互換のために残す。</summary>
         public const string PackageUnlistedFile = "SDK-PACKAGE-003";
         public const string PackageMissingFile = "SDK-PACKAGE-004";
+        /// <summary>廃止（2026-12-21）。書き換えの検出をやめたので、読み込みでは返さない。古い版との互換のために残す。</summary>
         public const string PackageHashMismatch = "SDK-PACKAGE-005";
 
         public const string CharNoCompanionData = "SDK-CHAR-001";
@@ -215,37 +217,27 @@ namespace Antem0613.MatieCoreSDK
         }
 
         /// <summary>
-        /// コンテナの実際のファイル（パス → SHA-256）とマニフェストの一覧を突き合わせる（SDK-PACKAGE-003〜005）。
-        /// actualHashes にマニフェスト自身は含めない。
+        /// マニフェストの一覧のファイルが、コンテナに入っているかを確かめる（SDK-PACKAGE-004）。
+        /// 書き換えの検出（一覧にないファイル SDK-PACKAGE-003、ハッシュの不一致 SDK-PACKAGE-005）は行わない
+        /// （作者が作ったあとに中身が変わっても取り込む。展開するのは一覧のファイルだけ）。actualPaths にマニフェスト自身は含めない。
         /// </summary>
-        public static void VerifyFiles(CharacterPackageManifest manifest, IReadOnlyDictionary<string, string> actualHashes, List<CharacterPackageIssue> issues)
+        public static void VerifyFiles(CharacterPackageManifest manifest, ICollection<string> actualPaths, List<CharacterPackageIssue> issues)
         {
-            var listed = new HashSet<string>(StringComparer.Ordinal);
-            if (manifest?.files != null)
+            if (manifest?.files == null)
             {
-                foreach (var file in manifest.files)
-                {
-                    if (file == null || string.IsNullOrEmpty(file.path))
-                    {
-                        continue;
-                    }
-
-                    listed.Add(file.path);
-                    if (!actualHashes.TryGetValue(file.path, out string actual))
-                    {
-                        issues.Add(new CharacterPackageIssue(CharacterPackageErrorCodes.PackageMissingFile, file.path));
-                    } else if (!string.Equals(actual, file.sha256, StringComparison.OrdinalIgnoreCase))
-                    {
-                        issues.Add(new CharacterPackageIssue(CharacterPackageErrorCodes.PackageHashMismatch, file.path));
-                    }
-                }
+                return;
             }
 
-            foreach (var path in actualHashes.Keys)
+            foreach (var file in manifest.files)
             {
-                if (!listed.Contains(path))
+                if (file == null || string.IsNullOrEmpty(file.path))
                 {
-                    issues.Add(new CharacterPackageIssue(CharacterPackageErrorCodes.PackageUnlistedFile, path));
+                    continue;
+                }
+
+                if (!actualPaths.Contains(file.path))
+                {
+                    issues.Add(new CharacterPackageIssue(CharacterPackageErrorCodes.PackageMissingFile, file.path));
                 }
             }
         }

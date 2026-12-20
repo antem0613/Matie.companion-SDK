@@ -179,7 +179,7 @@ namespace Antem0613.MatieCoreSDK.Editor.Tests
         }
 
         [Test]
-        public void VerifyFilesReportsUnlistedMissingAndMismatched()
+        public void VerifyFilesReportsOnlyMissingFiles()
         {
             var manifest = ValidManifest();
             manifest.files = new List<CharacterPackageFile>
@@ -188,16 +188,13 @@ namespace Antem0613.MatieCoreSDK.Editor.Tests
                 new CharacterPackageFile("b", "22"),
                 new CharacterPackageFile("c", "33"),
             };
-            var actual = new Dictionary<string, string> { { "a", "11" }, { "b", "ff" }, { "d", "44" } };
+            // b は中身が変わり、d は一覧にない。どちらも書き換えの検出をやめたのでエラーにしない
+            var actual = new HashSet<string> { "a", "b", "d" };
             var issues = new List<CharacterPackageIssue>();
             CharacterPackageValidator.VerifyFiles(manifest, actual, issues);
 
-            CollectionAssert.AreEquivalent(new[]
-            {
-                CharacterPackageErrorCodes.PackageHashMismatch,
-                CharacterPackageErrorCodes.PackageMissingFile,
-                CharacterPackageErrorCodes.PackageUnlistedFile,
-            }, Codes(issues));
+            CollectionAssert.AreEquivalent(new[] { CharacterPackageErrorCodes.PackageMissingFile }, Codes(issues));
+            Assert.AreEqual("c", issues[0].detail);
         }
     }
 
@@ -252,7 +249,7 @@ namespace Antem0613.MatieCoreSDK.Editor.Tests
         }
 
         [Test]
-        public void TamperedFileIsRejected()
+        public void ModifiedFileIsAccepted()
         {
             string package = WritePackage(out _);
             using (var zip = ZipFile.Open(package, ZipArchiveMode.Update))
@@ -269,14 +266,13 @@ namespace Antem0613.MatieCoreSDK.Editor.Tests
                 }
             }
 
+            // 書き換えの検出はしない（中身が変わっても、一覧にないファイルがあっても取り込む）
             var inspection = CharacterPackageArchive.Inspect(package, Host());
-            Assert.IsFalse(inspection.Succeeded);
-            CollectionAssert.AreEquivalent(new[] { CharacterPackageErrorCodes.PackageHashMismatch, CharacterPackageErrorCodes.PackageUnlistedFile },
-                inspection.Issues.ConvertAll(i => i.code));
+            Assert.IsTrue(inspection.Succeeded, string.Join(", ", inspection.Issues));
         }
 
         [Test]
-        public void IncompatibleUnityIsRejectedBeforeHashing()
+        public void IncompatibleUnityIsRejectedBeforeFileCheck()
         {
             string package = WritePackage(out _);
             var host = Host();
