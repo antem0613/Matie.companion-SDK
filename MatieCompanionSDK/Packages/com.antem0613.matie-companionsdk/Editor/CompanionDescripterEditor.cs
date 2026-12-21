@@ -4,7 +4,7 @@ using UnityEditor;
 using UnityEngine;
 
 /// <summary>
-/// CompanionDescripter のインスペクター。いつもの項目の下に、吹き出しの基準点（DesktopAgent の spec/sdk.md §2.7）と、表情とリップシンク（§2.8）の設定を出す。
+/// CompanionDescripter のインスペクター。いつもの項目の下に、吹き出しの基準点（Matie の spec/sdk.md §2.7）と、表情とリップシンク（§2.8）の設定を出す。
 /// 基準点の値は、ルートの下の <see cref="SpeechBubbleAnchor"/> のオブジェクトの位置そのもの（ここではそのオブジェクトを作る・消す・動かす）。
 /// このコンポーネントを選んでいる間は、シーンビューに左右の基準点を動かすハンドルを出す
 /// </summary>

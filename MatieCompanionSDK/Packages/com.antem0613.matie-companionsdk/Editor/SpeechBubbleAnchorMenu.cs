@@ -3,7 +3,7 @@ using UnityEditor;
 using UnityEngine;
 
 /// <summary>
-/// 吹き出しの基準点（<see cref="SpeechBubbleAnchor"/>）を、選んだキャラクターのルートの下に左右の組で足す（DesktopAgent の spec/sdk.md §2.7）。
+/// 吹き出しの基準点（<see cref="SpeechBubbleAnchor"/>）を、選んだキャラクターのルートの下に左右の組で足す（Matie の spec/sdk.md §2.7）。
 /// 足したあとはシーンビューで 2 つのオブジェクトを動かして、しっぽの先の位置を決める（CompanionDescripter のインスペクターでも設定できる）
 /// </summary>
 static class SpeechBubbleAnchorMenu

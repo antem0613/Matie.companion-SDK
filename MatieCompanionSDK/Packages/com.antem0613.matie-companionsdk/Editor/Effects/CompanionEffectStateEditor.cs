@@ -6,7 +6,7 @@ using UnityEngine;
 using UnityEngine.SceneManagement;
 
 /// <summary>
-/// 状態に置くエフェクト（CompanionEffectState）のインスペクター（DesktopAgent の spec/sdk.md §2.7）。
+/// 状態に置くエフェクト（CompanionEffectState）のインスペクター（Matie の spec/sdk.md §2.7）。
 /// エフェクトは、開いているシーン（またはプレハブ）のキャラクターから選ぶ（パスを手で書かなくてよい）。
 /// コントローラーはシーンのオブジェクトを参照できないので、選んだものはキャラクターのルートからのパスとして保存する
 /// </summary>

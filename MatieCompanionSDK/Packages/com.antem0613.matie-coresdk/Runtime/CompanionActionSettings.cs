@@ -3,7 +3,7 @@ using System;
 namespace Antem0613.MatieCoreSDK
 {
     /// <summary>
-    /// キャラクターの行動の選び方（DesktopAgent の spec/sdk.md §2.5「ランダム」）。companion_data に入れて受け渡す。JsonUtility 互換。
+    /// キャラクターの行動の選び方（Matie の spec/sdk.md §2.5「ランダム」）。companion_data に入れて受け渡す。JsonUtility 互換。
     /// <see cref="enabled"/> が false なら、アプリは自分の既定値を使う（この設定がない古い companion_data も同じ）
     /// </summary>
     [Serializable]

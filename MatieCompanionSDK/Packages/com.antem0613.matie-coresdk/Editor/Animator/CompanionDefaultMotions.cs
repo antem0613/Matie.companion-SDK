@@ -4,9 +4,9 @@ using UnityEngine;
 namespace Antem0613.MatieCoreSDK.Editor
 {
     /// <summary>
-    /// 既定の中身が使うクリップの名前と構成（DesktopAgent の既定のコントローラーと、SDK のマージで共通）。
+    /// 既定の中身が使うクリップの名前と構成（Matie の既定のコントローラーと、SDK のマージで共通）。
     /// クリップは MatieCoreSDK に同梱する自作の動き（ClipFolder）。探し方は CompanionControllerBuilder.Settings.FindClip で、
-    /// DesktopAgent も SDK も FindClip（ClipFolder から名前で読む）を使う
+    /// Matie も SDK も FindClip（ClipFolder から名前で読む）を使う
     /// </summary>
     public static class CompanionDefaultMotions
     {

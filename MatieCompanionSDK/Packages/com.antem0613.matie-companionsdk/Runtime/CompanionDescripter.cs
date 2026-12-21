@@ -10,7 +10,7 @@ using UnityEngine;
 /// MonoBehaviour の型を直接共有するのは本質的に脆弱である。そのため、エクスポート時は
 /// このコンポーネント（または UI 入力値）の内容を <see cref="CompanionCharacterData"/>
 /// （MonoBehaviour を継承しないプレーンな JSON 互換データ）として TextAsset に書き出して
-/// バンドルへ同梱し、DesktopAgent 側で読み込み時に自身の CompanionDescripter を新規アタッチして
+/// バンドルへ同梱し、Matie 側で読み込み時に自身の CompanionDescripter を新規アタッチして
 /// 設定する方式を採る。
 /// </summary>
 [RequireComponent(typeof(Animator))]
@@ -30,7 +30,7 @@ public class CompanionDescripter : MonoBehaviour, ICompanionAuthoring
     public class TtsProfile
     {
         public TtsEngine engine = TtsEngine.Coeiroink;
-        /// <summary>既定で使う TTS のサービスの id（DesktopAgent に登録済みのもの。空なら指定なし）。</summary>
+        /// <summary>既定で使う TTS のサービスの id（Matie に登録済みのもの。空なら指定なし）。</summary>
         public string serviceId = string.Empty;
         public string speakerId = string.Empty;
         public int styleId = 0;
@@ -62,7 +62,7 @@ public class CompanionDescripter : MonoBehaviour, ICompanionAuthoring
     /// <summary>キャラクターが使用する TTS プロファイル。</summary>
     [SerializeField] private TtsProfile ttsProfile = new TtsProfile();
 
-    /// <summary>既定で使うエージェントのサービスの id（DesktopAgent に登録済みのもの。空なら指定なし）。</summary>
+    /// <summary>既定で使うエージェントのサービスの id（Matie に登録済みのもの。空なら指定なし）。</summary>
     [SerializeField] private string agentServiceId = "";
 
     /// <summary>音声でキャラクターを呼び出す起動ワード（言語ごと）。空の場合は呼び名から生成される。</summary>

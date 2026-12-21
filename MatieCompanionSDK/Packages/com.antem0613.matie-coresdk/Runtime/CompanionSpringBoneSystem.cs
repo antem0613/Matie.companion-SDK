@@ -4,7 +4,7 @@ using UnityEngine;
 namespace Antem0613.MatieCoreSDK
 {
     /// <summary>
-    /// 揺れモノの計算（DesktopAgent の spec/sdk.md §2.7）。アプリ・SDK のプレビュー・エミュレーターで同じものを使う。
+    /// 揺れモノの計算（Matie の spec/sdk.md §2.7）。アプリ・SDK のプレビュー・エミュレーターで同じものを使う。
     /// 計算は VRM 1.0 の SpringBone と同じ方式（関節の先端の位置を慣性・初めの向きへ戻る力・重力で動かし、長さを保ち、コライダーから押し出す）。
     /// 関節の向きはアニメーションを無視し、初めの姿勢を基準に揺れだけで決める。
     /// <para>

@@ -1,6 +1,6 @@
 # Matie-CompanionSDK
 
-DesktopAgent のキャラクターを作り、キャラクターのパッケージ（`.cmpn`）として出力するためのパッケージです。
+Matie のキャラクターを作り、キャラクターのパッケージ（`.cmpn`）として出力するためのパッケージです。
 
 - **はじめての人向けのチュートリアル**: `Documentation/tutorial.html`（ブラウザーで開く。モデルを置いてから、アプリに読み込むまで）
 - **エクスポーター**: メニュー「Matie.companion/Matie-CompanionSDK」
@@ -34,4 +34,4 @@ DesktopAgent のキャラクターを作り、キャラクターのパッケー�
 - StateMachineBehaviour などのスクリプトが読み込めない（Missing Script）
 - アプリの、Windows に固有の動き（複数のモニター、最大化したウィンドウ、ほかのアプリのウィンドウとの重なり順）
 
-エミュレーターとアプリの違いの一覧は、DesktopAgent のリポジトリの `docs/sdk-emulator.md` にあります。
+エミュレーターとアプリの違いの一覧は、Matie のリポジトリの `docs/sdk-emulator.md` にあります。

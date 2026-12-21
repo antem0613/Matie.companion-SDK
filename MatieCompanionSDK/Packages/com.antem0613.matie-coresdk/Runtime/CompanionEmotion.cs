@@ -5,7 +5,7 @@ using UnityEngine;
 namespace Antem0613.MatieCoreSDK
 {
     /// <summary>
-    /// 感情の種類（DesktopAgent の spec/services.md §8 の desktop_agent.emotion。VRM の表情の 5 つと neutral）。
+    /// 感情の種類（Matie の spec/services.md §8 の matie.emotion。VRM の表情の 5 つと neutral）。
     /// 名前はエージェントの応答・companion_data で使う文字列（小文字）
     /// </summary>
     public static class CompanionEmotions
@@ -41,7 +41,7 @@ namespace Antem0613.MatieCoreSDK
     }
 
     /// <summary>
-    /// 感情ごとの強さ（0〜1）。エージェントの応答の desktop_agent.emotion を読んだもの。
+    /// 感情ごとの強さ（0〜1）。エージェントの応答の matie.emotion を読んだもの。
     /// 表情は、各感情の表情を強さの割合で混ぜて出す（<see cref="Normalized"/>）。JsonUtility 互換（プロセス間のメッセージで送る）
     /// </summary>
     [Serializable]

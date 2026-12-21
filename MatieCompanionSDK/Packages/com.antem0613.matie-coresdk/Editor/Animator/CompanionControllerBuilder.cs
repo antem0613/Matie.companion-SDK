@@ -7,7 +7,7 @@ using UnityEngine;
 namespace Antem0613.MatieCoreSDK.Editor
 {
     /// <summary>
-    /// キャラクターのコントローラーを組み立てる（DesktopAgent の既定のコントローラーと、SDK のマージで共通。spec/sdk.md §2.5）。
+    /// キャラクターのコントローラーを組み立てる（Matie の既定のコントローラーと、SDK のマージで共通。spec/sdk.md §2.5）。
     /// 必須の状態（<see cref="CompanionAnimatorState"/>）ごとにサブステートマシンを作り、中身（<see cref="CompanionStateContent"/>）を差し込む。
     /// ルートには状態を置かず、サブステートマシンを抜けたら、パラメーターで次の状態に振り分ける。
     /// どのサブステートマシンにも、合図（<see cref="CompanionStateSignal"/>）を付ける。歩きの中の状態には、タグ Walk を付ける

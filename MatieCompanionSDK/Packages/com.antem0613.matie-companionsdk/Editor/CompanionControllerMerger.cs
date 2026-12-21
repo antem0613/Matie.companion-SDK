@@ -7,7 +7,7 @@ using UnityEngine;
 
 /// <summary>
 /// エクスポート時に、キャラクターのアニメーションの設定（CompanionAnimationSettings）を既定のコントローラーにマージする（spec/sdk.md §2.5）。
-/// 組み立ては MatieCoreSDK の CompanionControllerBuilder（DesktopAgent の既定のコントローラーと共通）
+/// 組み立ては MatieCoreSDK の CompanionControllerBuilder（Matie の既定のコントローラーと共通）
 /// </summary>
 public static class CompanionControllerMerger
 {

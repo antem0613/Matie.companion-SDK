@@ -18,7 +18,7 @@ namespace Antem0613.MatieCoreSDK
     }
 
     /// <summary>
-    /// .cmpn のコンテナ（zip）の書き出し・検証・展開（DesktopAgent の spec/sdk.md §4・§5）。
+    /// .cmpn のコンテナ（zip）の書き出し・検証・展開（Matie の spec/sdk.md §4・§5）。
     /// ファイルの読み書きだけでメインスレッドを必要としないので、スレッドプールから呼んでよい。
     /// </summary>
     public static class CharacterPackageArchive
@@ -193,6 +193,15 @@ namespace Antem0613.MatieCoreSDK
             try
             {
                 manifest = JsonUtility.FromJson<CharacterPackageManifest>(json);
+                // 前の名前の項目（desktopAgentCompatibility）は、matieCompatibility がなければ読む
+                if (manifest != null && string.IsNullOrWhiteSpace(manifest.matieCompatibility))
+                {
+                    var legacy = JsonUtility.FromJson<CharacterPackageManifest.LegacyFields>(json);
+                    if (legacy != null && !string.IsNullOrWhiteSpace(legacy.desktopAgentCompatibility))
+                    {
+                        manifest.matieCompatibility = legacy.desktopAgentCompatibility;
+                    }
+                }
             }
             catch (ArgumentException)
             {

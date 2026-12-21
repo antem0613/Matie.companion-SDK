@@ -20,7 +20,7 @@ namespace Antem0613.MatieCoreSDK
 
     /// <summary>
     /// アニメーターの StateMachineBehaviour から呼び出される、キャラクターの挙動側の窓口。
-    /// StateMachineBehaviour は具体的なクラス（DesktopAgent の CompanionCharacter など）を直接参照せず、このインターフェースを介して呼ぶ。
+    /// StateMachineBehaviour は具体的なクラス（Matie の CompanionCharacter など）を直接参照せず、このインターフェースを介して呼ぶ。
     /// StateMachineBehaviour はコントローラーの中に保存されてバンドルに入るため、アプリと SDK で同じ GUID になるよう MatieCoreSDK に置く（spec/sdk.md §2.6）。
     /// 行動はアプリが進める。ここへの呼び出しは「遷移が済んだ」という合図で、来なくても行動は止まらない（spec/sdk.md §2.5）
     /// </summary>

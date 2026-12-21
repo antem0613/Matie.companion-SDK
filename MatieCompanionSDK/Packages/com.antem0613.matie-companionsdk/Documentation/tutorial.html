@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>DesktopAgent のキャラクターの作り方（Matie-CompanionSDK）</title>
+<title>Matie のキャラクターの作り方（Matie-CompanionSDK）</title>
 <style>
   :root {
     --bg: #f7f7f9; --surface: #ffffff; --text: #1d1f24; --muted: #5b6070; --line: #dfe1e7;
@@ -90,8 +90,8 @@
   </ol>
 </nav>
 <main>
-<h1>DesktopAgent のキャラクターの作り方</h1>
-<p class="lead">Matie-CompanionSDK で、自分のモデルを DesktopAgent のキャラクター（<code>.cmpn</code> のファイル）にして、アプリに読み込むまでを順に説明します。Unity の基本の操作（シーン・インスペクター・プレハブ）を知っている人向けです。</p>
+<h1>Matie のキャラクターの作り方</h1>
+<p class="lead">Matie-CompanionSDK で、自分のモデルを Matie のキャラクター（<code>.cmpn</code> のファイル）にして、アプリに読み込むまでを順に説明します。Unity の基本の操作（シーン・インスペクター・プレハブ）を知っている人向けです。</p>
 <div class="note"><p>この SDK は、キャラクターを作る Matie-CompanionSDK、アプリと共有する Matie-CoreSDK、壁紙を作る Matie-WallpaperSDK（準備中）からなります。このページは Matie-CompanionSDK 0.4.0・Matie-CoreSDK 0.4.11 に合わせています。</p></div>
 
 <h2 id="prepare"><span class="step">ステップ 1</span>SDK のプロジェクトを開く</h2>
@@ -144,7 +144,7 @@
   <tr><td>エージェント</td><td>返事を考える AI。アプリに登録してあるサービスから選びます。「指定しない」ならアプリの既定です</td></tr>
   <tr><td>起動ワード</td><td>「呼びかけで始める」のモードで、キャラクターを呼ぶ言葉（言語ごと）。空なら呼び名から作ります</td></tr>
 </table>
-<div class="note"><p>TTS とエージェントの選択肢は、この PC の DesktopAgent のデータから読みます。「DesktopAgent のデータ: 見つかりません」と出たら、DesktopAgent を一度起動してから <strong>読み直す</strong> を押すか、<strong>フォルダを選ぶ</strong> でデータのフォルダ（<code>%USERPROFILE%\AppData\LocalLow\jp.antem0613\DesktopAgent</code>）を選んでください。</p></div>
+<div class="note"><p>TTS とエージェントの選択肢は、この PC の Matie のデータから読みます。「Matie のデータ: 見つかりません」と出たら、Matie を一度起動してから <strong>読み直す</strong> を押すか、<strong>フォルダを選ぶ</strong> でデータのフォルダ（<code>%USERPROFILE%\AppData\LocalLow\jp.antem0613\Matie</code>）を選んでください。</p></div>
 
 <h2 id="bubble-face"><span class="step">ステップ 5</span>吹き出しと表情</h2>
 <p>ルートのオブジェクトを選ぶと、<code>CompanionDescripter</code> のインスペクターに、次の 2 つの欄が出ます。</p>
@@ -188,7 +188,7 @@
 
 <h2 id="import"><span class="step">ステップ 8</span>アプリに読み込む</h2>
 <ol class="steps">
-  <li>DesktopAgent の設定画面（<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>E</kbd>）の <strong>キャラ</strong> のページを開きます。</li>
+  <li>Matie の設定画面（<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>E</kbd>）の <strong>キャラ</strong> のページを開きます。</li>
   <li><strong>キャラクターを追加</strong> を押し、<code>.cmpn</code> のファイルを選びます。</li>
   <li>一覧に出たキャラクターの <strong>表示する</strong> を押します。</li>
 </ol>
@@ -247,7 +247,7 @@
   <tr><td>キャラクターが浮いている・沈んでいる</td><td>ルートの位置が足元になっていません。モデルを子にして、足の裏がルートの高さになるようにずらしてください</td></tr>
   <tr><td>吹き出しが顔に重なる</td><td>吹き出しの基準点を、頭から少し離れた位置に動かしてください（<a href="#bubble-face">ステップ 5</a>）</td></tr>
 </table>
-<p>エミュレーターとアプリの違いの一覧は、DesktopAgent のリポジトリの <code>docs/sdk-emulator.md</code>、仕様の詳細は <code>docs/spec/sdk.md</code> にあります。</p>
+<p>エミュレーターとアプリの違いの一覧は、Matie のリポジトリの <code>docs/sdk-emulator.md</code>、仕様の詳細は <code>docs/spec/sdk.md</code> にあります。</p>
 </main>
 </div>
 </body>

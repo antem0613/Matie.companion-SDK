@@ -1,7 +1,7 @@
 namespace Antem0613.MatieCoreSDK
 {
     /// <summary>
-    /// アプリ（DesktopAgent）がアニメーターに設定するパラメーター（spec/sdk.md §2.5）。
+    /// アプリ（Matie）がアニメーターに設定するパラメーター（spec/sdk.md §2.5）。
     /// 作者がコントローラーに足すパラメーターは、これらの名前（予約名）を使えない
     /// </summary>
     public static class CompanionAnimatorParameters

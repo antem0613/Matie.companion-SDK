@@ -5,7 +5,7 @@ using NUnit.Framework;
 
 namespace Antem0613.MatieCoreSDK.Editor.Tests
 {
-    class DesktopAgentAppDataTests
+    class MatieAppDataTests
     {
         private const string SettingsJson = @"{
   ""schemaVersion"": 4,
@@ -33,39 +33,39 @@ namespace Antem0613.MatieCoreSDK.Editor.Tests
         [Test]
         public void ParseReadsServicesByRole()
         {
-            var data = DesktopAgentAppData.Parse(SettingsJson, Manifests(LuxManifest));
+            var data = MatieAppData.Parse(SettingsJson, Manifests(LuxManifest));
 
             Assert.IsEmpty(data.Problems);
             CollectionAssert.AreEqual(new[] { "coeiroink", "voicevox" },
-                data.GetServices(DesktopAgentAppData.RoleTts).ConvertAll(s => s.id));
+                data.GetServices(MatieAppData.RoleTts).ConvertAll(s => s.id));
             CollectionAssert.AreEqual(new[] { "backend-server" },
-                data.GetServices(DesktopAgentAppData.RoleAgent).ConvertAll(s => s.id));
+                data.GetServices(MatieAppData.RoleAgent).ConvertAll(s => s.id));
         }
 
         [Test]
         public void FindServiceChecksRole()
         {
-            var data = DesktopAgentAppData.Parse(SettingsJson, null);
+            var data = MatieAppData.Parse(SettingsJson, null);
 
-            Assert.IsNotNull(data.FindService(" Coeiroink ", DesktopAgentAppData.RoleTts));
-            Assert.IsNull(data.FindService("coeiroink", DesktopAgentAppData.RoleAgent));
-            Assert.IsNull(data.FindService("missing", DesktopAgentAppData.RoleTts));
-            Assert.IsNull(data.FindService("", DesktopAgentAppData.RoleTts));
+            Assert.IsNotNull(data.FindService(" Coeiroink ", MatieAppData.RoleTts));
+            Assert.IsNull(data.FindService("coeiroink", MatieAppData.RoleAgent));
+            Assert.IsNull(data.FindService("missing", MatieAppData.RoleTts));
+            Assert.IsNull(data.FindService("", MatieAppData.RoleTts));
         }
 
         [Test]
         public void LabelFallsBackToId()
         {
-            var data = DesktopAgentAppData.Parse(SettingsJson, null);
+            var data = MatieAppData.Parse(SettingsJson, null);
 
-            Assert.AreEqual("Coeiroink (coeiroink)", data.FindService("coeiroink", DesktopAgentAppData.RoleTts).Label);
-            Assert.AreEqual("voicevox", data.FindService("voicevox", DesktopAgentAppData.RoleTts).Label);
+            Assert.AreEqual("Coeiroink (coeiroink)", data.FindService("coeiroink", MatieAppData.RoleTts).Label);
+            Assert.AreEqual("voicevox", data.FindService("voicevox", MatieAppData.RoleTts).Label);
         }
 
         [Test]
         public void ParseReadsCharactersWithUuidOnly()
         {
-            var data = DesktopAgentAppData.Parse(null, Manifests(LuxManifest, NoIdManifest, LuxManifest));
+            var data = MatieAppData.Parse(null, Manifests(LuxManifest, NoIdManifest, LuxManifest));
 
             Assert.AreEqual(1, data.Characters.Count);
             Assert.AreEqual("Lux", data.FindCharacter("371A713E-E6FD-49DF-BE93-BFB499B6CFD6").displayName);
@@ -75,7 +75,7 @@ namespace Antem0613.MatieCoreSDK.Editor.Tests
         [Test]
         public void BrokenJsonIsReportedAndTreatedAsEmpty()
         {
-            var data = DesktopAgentAppData.Parse("{ not json", Manifests("{ \"characterId\": ["));
+            var data = MatieAppData.Parse("{ not json", Manifests("{ \"characterId\": ["));
 
             Assert.IsEmpty(data.Services);
             Assert.IsEmpty(data.Characters);
@@ -88,22 +88,22 @@ namespace Antem0613.MatieCoreSDK.Editor.Tests
             string localLow = Path.Combine(Path.GetTempPath(), "MatieAppDataTest_" + Guid.NewGuid().ToString("N"));
             try
             {
-                Assert.IsNull(DesktopAgentDataLayout.FindDataFolder(localLow));
+                Assert.IsNull(MatieDataLayout.FindDataFolder(localLow));
 
-                string folder = Path.Combine(localLow, DesktopAgentDataLayout.CompanyFolderNames[1], DesktopAgentDataLayout.ProductFolderName);
-                string settingsPath = Path.Combine(folder, DesktopAgentDataLayout.SettingsRelativePath);
+                string folder = Path.Combine(localLow, MatieDataLayout.CompanyFolderNames[1], MatieDataLayout.ProductFolderName);
+                string settingsPath = Path.Combine(folder, MatieDataLayout.SettingsRelativePath);
                 Directory.CreateDirectory(Path.GetDirectoryName(settingsPath));
                 File.WriteAllText(settingsPath, SettingsJson);
 
-                Assert.AreEqual(folder, DesktopAgentDataLayout.FindDataFolder(localLow));
+                Assert.AreEqual(folder, MatieDataLayout.FindDataFolder(localLow));
 
-                var data = DesktopAgentAppData.Load(folder);
+                var data = MatieAppData.Load(folder);
                 Assert.AreEqual(4, data.Services.Count);
                 Assert.IsEmpty(data.Characters);
                 Assert.IsEmpty(data.Problems);
 
                 // 追加した .cmpn は Characters/<UUID>/ に展開される。. で始まるのは作業用のフォルダ、マニフェストのないフォルダは個別に置いたバンドル
-                string characters = Path.Combine(folder, DesktopAgentDataLayout.CharactersRelativePath);
+                string characters = Path.Combine(folder, MatieDataLayout.CharactersRelativePath);
                 Directory.CreateDirectory(Path.Combine(characters, "371a713e-e6fd-49df-be93-bfb499b6cfd6"));
                 File.WriteAllText(Path.Combine(characters, "371a713e-e6fd-49df-be93-bfb499b6cfd6", CharacterPackage.ManifestFileName), LuxManifest);
                 Directory.CreateDirectory(Path.Combine(characters, ".import-temp"));
@@ -111,7 +111,7 @@ namespace Antem0613.MatieCoreSDK.Editor.Tests
                 Directory.CreateDirectory(Path.Combine(characters, "loose-bundle"));
                 File.WriteAllText(Path.Combine(characters, "index.json"), "{}");
 
-                data = DesktopAgentAppData.Load(folder);
+                data = MatieAppData.Load(folder);
                 Assert.AreEqual(1, data.Characters.Count);
                 Assert.AreEqual("Lux", data.FindCharacter("371a713e-e6fd-49df-be93-bfb499b6cfd6").displayName);
                 Assert.IsEmpty(data.Problems);

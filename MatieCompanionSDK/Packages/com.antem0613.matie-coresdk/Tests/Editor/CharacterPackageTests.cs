@@ -23,6 +23,16 @@ namespace Antem0613.MatieCoreSDK.Editor.Tests
         }
 
         [Test]
+        public void ReadsLegacyCompatibilityField()
+        {
+            // アプリの名前を Matie にする前の .cmpn（desktopAgentCompatibility）も読める
+            Assert.IsTrue(CharacterPackageArchive.TryParseManifest(@"{""manifestVersion"":""1.0"",""desktopAgentCompatibility"":"">=1.0.0 <2.0.0""}", out var legacy, out _));
+            Assert.AreEqual(">=1.0.0 <2.0.0", legacy.matieCompatibility);
+            Assert.IsTrue(CharacterPackageArchive.TryParseManifest(@"{""matieCompatibility"":"">=1.2.0"",""desktopAgentCompatibility"":"">=1.0.0""}", out var both, out _));
+            Assert.AreEqual(">=1.2.0", both.matieCompatibility, "新しい名前があればそちらを使う");
+        }
+
+        [Test]
         public void PrereleaseIsBeforeRelease()
         {
             SemanticVersion.TryParse("1.0.0-beta", out var pre);
@@ -54,7 +64,7 @@ namespace Antem0613.MatieCoreSDK.Editor.Tests
             {
                 sdkPackageId = "com.antem0613.matie-companionsdk",
                 sdkPackageVersion = "0.2.0",
-                desktopAgentCompatibility = CharacterPackage.DesktopAgentCompatibility,
+                matieCompatibility = CharacterPackage.MatieCompatibility,
                 characterId = "3f2b6a1e-6a4c-4f0e-9a51-0d1b2c3d4e5f",
                 displayName = "Test",
                 model = new CharacterPackageModel { entry = "Test" },
@@ -67,7 +77,7 @@ namespace Antem0613.MatieCoreSDK.Editor.Tests
             };
         }
 
-        static CharacterPackageHost Host() => new CharacterPackageHost { DesktopAgentVersion = "1.0.0", UnityVersion = "6000.5.12f1" };
+        static CharacterPackageHost Host() => new CharacterPackageHost { MatieVersion = "1.0.0", UnityVersion = "6000.5.12f1" };
 
         static List<string> Codes(List<CharacterPackageIssue> issues) => issues.ConvertAll(i => i.code);
 
@@ -118,7 +128,7 @@ namespace Antem0613.MatieCoreSDK.Editor.Tests
         public void IncompatiblePackagesAreReported()
         {
             var manifest = ValidManifest();
-            manifest.desktopAgentCompatibility = ">=2.0.0";
+            manifest.matieCompatibility = ">=2.0.0";
             manifest.unityVersion = "6000.4.1f1";
             manifest.coreSdkVersion = "0.2.0";
             manifest.defaultControllerVersion = "0"; //版 1 より前の既定のコントローラーで書き出したもの
@@ -127,7 +137,7 @@ namespace Antem0613.MatieCoreSDK.Editor.Tests
 
             CollectionAssert.AreEqual(new[]
             {
-                CharacterPackageErrorCodes.CompatDesktopAgent,
+                CharacterPackageErrorCodes.CompatMatie,
                 CharacterPackageErrorCodes.CompatUnity,
                 CharacterPackageErrorCodes.CompatCoreSdk,
                 CharacterPackageErrorCodes.CompatDefaultController,
@@ -232,7 +242,7 @@ namespace Antem0613.MatieCoreSDK.Editor.Tests
             return package;
         }
 
-        static CharacterPackageHost Host() => new CharacterPackageHost { DesktopAgentVersion = "1.0.0", UnityVersion = "6000.5.9f1" };
+        static CharacterPackageHost Host() => new CharacterPackageHost { MatieVersion = "1.0.0", UnityVersion = "6000.5.9f1" };
 
         [Test]
         public void WrittenPackagePassesInspectionAndExtracts()

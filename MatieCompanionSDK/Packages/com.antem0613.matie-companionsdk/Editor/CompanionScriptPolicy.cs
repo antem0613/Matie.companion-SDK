@@ -6,7 +6,7 @@ using UnityEngine;
 using PackageInfo = UnityEditor.PackageManager.PackageInfo;
 
 /// <summary>
-/// バンドルに残してよいスクリプト（MonoBehaviour）の判定（DesktopAgent の spec/sdk.md §2.6）。
+/// バンドルに残してよいスクリプト（MonoBehaviour）の判定（Matie の spec/sdk.md §2.6）。
 /// アプリにも同じものがあるのは、Unity 自身のパッケージと、SDK とアプリで版をそろえるパッケージ（spec/sdk.md §1.3）だけ。
 /// それ以外（作者が Assets に置いたスクリプトなど）はアプリで Missing Script になるので、エクスポートを止める（SDK-CHAR-006）。
 /// 設定のコンポーネント（<see cref="ICompanionAuthoring"/>）はエクスポート時に取り除くので対象にしない

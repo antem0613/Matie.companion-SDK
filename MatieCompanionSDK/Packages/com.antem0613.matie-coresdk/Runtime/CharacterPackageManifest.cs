@@ -4,12 +4,19 @@ using System.Collections.Generic;
 namespace Antem0613.MatieCoreSDK
 {
     /// <summary>
-    /// .cmpn の中のマニフェスト（character.manifest。JSON）。項目は DesktopAgent の spec/sdk.md §2.3。JsonUtility 互換。
+    /// .cmpn の中のマニフェスト（character.manifest。JSON）。項目は Matie の spec/sdk.md §2.3。JsonUtility 互換。
     /// </summary>
     [Serializable]
     public class CharacterPackageManifest
     {
         public const string CurrentManifestVersion = "1.0";
+
+        /// <summary>前の名前の項目（読むときだけ使う。アプリの名前を Matie にする前の .cmpn のため）。</summary>
+        [Serializable]
+        public class LegacyFields
+        {
+            public string desktopAgentCompatibility = "";
+        }
 
         /// <summary>マニフェストの形式の版。</summary>
         public string manifestVersion = CurrentManifestVersion;
@@ -18,8 +25,8 @@ namespace Antem0613.MatieCoreSDK
         public string sdkPackageId = "";
         /// <summary>出力した SDK の版（semver）。</summary>
         public string sdkPackageVersion = "";
-        /// <summary>読み込める DesktopAgent の版の範囲（<see cref="VersionRange"/>）。</summary>
-        public string desktopAgentCompatibility = "";
+        /// <summary>読み込める Matie の版の範囲（<see cref="VersionRange"/>）。</summary>
+        public string matieCompatibility = "";
 
         /// <summary>キャラクターの UUID（SDK が初回のエクスポートで生成する）。</summary>
         public string characterId = "";

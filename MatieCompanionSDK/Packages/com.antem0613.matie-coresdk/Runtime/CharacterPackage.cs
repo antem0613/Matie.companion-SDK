@@ -7,11 +7,11 @@ namespace Antem0613.MatieCoreSDK
     public static class CoreSdkInfo
     {
         public const string PackageName = "com.antem0613.matie-coresdk";
-        public const string Version = "0.4.11";
+        public const string Version = "0.5.0";
     }
 
     /// <summary>
-    /// キャラクターのパッケージ（.cmpn）の決まりごと（DesktopAgent の spec/sdk.md §2・§4）。
+    /// キャラクターのパッケージ（.cmpn）の決まりごと（Matie の spec/sdk.md §2・§4）。
     /// SDK のエクスポーターとアプリの読み込みの両方が使う。
     /// </summary>
     public static class CharacterPackage
@@ -34,8 +34,8 @@ namespace Antem0613.MatieCoreSDK
         /// </summary>
         public const string DefaultControllerVersion = "1";
 
-        /// <summary>この版の SDK が出力するパッケージを読み込める DesktopAgent の版の範囲（<see cref="VersionRange"/>）。</summary>
-        public const string DesktopAgentCompatibility = ">=1.0.0 <2.0.0";
+        /// <summary>この版の SDK が出力するパッケージを読み込める Matie の版の範囲（<see cref="VersionRange"/>）。</summary>
+        public const string MatieCompatibility = ">=1.0.0 <2.0.0";
 
         /// <summary>既定のキャラクター（Judy。SDK からのエクスポートを必要としない）の予約の UUID。</summary>
         public const string ReservedDefaultCharacterId = "00000000-0000-0000-0000-000000000000";

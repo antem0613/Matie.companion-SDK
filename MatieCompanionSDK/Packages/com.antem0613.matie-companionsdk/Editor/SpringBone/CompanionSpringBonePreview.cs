@@ -5,7 +5,7 @@ using UnityEditor.SceneManagement;
 using UnityEngine;
 
 /// <summary>
-/// 再生しなくても揺れモノを確かめられるプレビュー（DesktopAgent の spec/sdk.md §2.7）。
+/// 再生しなくても揺れモノを確かめられるプレビュー（Matie の spec/sdk.md §2.7）。
 /// エクスポートと同じく設定のコンポーネントから companion_data を作り、アプリと同じ <see cref="CompanionSpringBoneSystem"/> で動かす。
 /// シーンビューでキャラクターのルートを動かすと揺れる。止めると関節の向きを元に戻す（保存・再生・スクリプトの再読み込みの前にも戻す）
 /// </summary>

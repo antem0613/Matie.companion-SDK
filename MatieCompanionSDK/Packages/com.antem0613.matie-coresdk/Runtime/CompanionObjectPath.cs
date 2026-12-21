@@ -4,7 +4,7 @@ using UnityEngine;
 namespace Antem0613.MatieCoreSDK
 {
     /// <summary>
-    /// キャラクターの中のオブジェクトを、ルートからのヒエラルキーのパス（例: <c>Armature/Hips/Spine/Head</c>）で表す（DesktopAgent の spec/sdk.md §2.6）。
+    /// キャラクターの中のオブジェクトを、ルートからのヒエラルキーのパス（例: <c>Armature/Hips/Spine/Head</c>）で表す（Matie の spec/sdk.md §2.6）。
     /// SDK はエクスポート時に参照をパスにして <see cref="CompanionCharacterData"/> に書き、アプリはパスからオブジェクトを探す。
     /// ルート自身は空のパス。同じ名前の兄弟があると、探したときに最初のものになる（<see cref="IsUnique"/> で確かめる）
     /// </summary>

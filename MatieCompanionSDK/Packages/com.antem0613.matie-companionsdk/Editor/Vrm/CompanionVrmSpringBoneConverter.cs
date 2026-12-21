@@ -6,7 +6,7 @@ using UnityEditor;
 using UnityEngine;
 
 /// <summary>
-/// VRM 1.0 の揺れモノ（Vrm10Instance の SpringBone）を、SDK の揺れモノ（CompanionSpringBone など）に変換する（DesktopAgent の spec/sdk.md §2.7）。
+/// VRM 1.0 の揺れモノ（Vrm10Instance の SpringBone）を、SDK の揺れモノ（CompanionSpringBone など）に変換する（Matie の spec/sdk.md §2.7）。
 /// 変換したあと VRM の揺れモノの設定は取り除く（アプリで VRM の計算と二重に動かないように）。元に戻すには Undo を使う
 /// </summary>
 public static class CompanionVrmSpringBoneConverter

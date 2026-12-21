@@ -4,7 +4,7 @@ using UnityEngine;
 
 /// <summary>
 /// SDK だけで使う設定のコンポーネント（オーサリング用）の印。エクスポート時にプレハブから取り除き、バンドルに入れない
-/// （アプリには型がないため。DesktopAgent の spec/sdk.md §2.6）。
+/// （アプリには型がないため。Matie の spec/sdk.md §2.6）。
 /// 中身を companion_data に書くものは <see cref="ICompanionDataWriter"/> を実装する
 /// </summary>
 public interface ICompanionAuthoring
