@@ -5,7 +5,7 @@ using UnityEngine;
 
 namespace Antem0613.MatieCoreSDK.Editor.Tests
 {
-    /// <summary>感情の強さ（CompanionEmotionScores）と、表情のレイヤーの重みとリップシンク（CompanionFaceRunner）。DesktopAgent の spec/sdk.md §2.8</summary>
+    /// <summary>感情の強さ（CompanionEmotionScores）と、表情のレイヤーの重みとリップシンク（CompanionFaceRunner）。Matie の spec/sdk.md §2.8</summary>
     public class CompanionFaceTests
     {
         GameObject _root;

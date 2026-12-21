@@ -6,9 +6,9 @@ namespace Antem0613.MatieCompanionSDK.Emulator
 {
     /// <summary>
     /// 疑似デスクトップ（壁紙・タスクバー・ウィンドウ）。UI Toolkit で Game ビュー全体に描く（docs/sdk-emulator.md）。
-    /// 座標は疑似デスクトップのピクセル（左上が原点、下が正）。疑似デスクトップの高さはモニターの高さにし、Game ビューの高さに合わせて縮めて表示する
+    /// 座標は疑似デスクトップのピクセル（左上が原点、下が正）。疑似デスクトップの大きさはモニターの解像度にし、Game ビューに収まるよう縮めて表示する
     /// （キャラクターのウィンドウの大きさはアプリと同じピクセルなので、Game ビューのピクセルのままでは画面に対して大きく見えるため）。
-    /// 幅は Game ビューの縦横比で決まる（Game ビューの幅を縮めると、見える範囲が狭くなるだけで、キャラクターの大きさは変わらない）。
+    /// Game ビューの縦横比によらず、モニターと同じ縦横比のデスクトップ全体を映し、余った部分は黒く塗る。
     /// キャラクターのウィンドウは、いつもほかのウィンドウより手前に置く（アプリは常に最前面）
     /// </summary>
     [DisallowMultipleComponent]
@@ -36,22 +36,18 @@ namespace Antem0613.MatieCompanionSDK.Emulator
         /// <summary>壁紙の上（ウィンドウやキャラクターの下）に、操作の説明などを置く層</summary>
         public VisualElement OverlayLayer { get; private set; }
 
-        public VisualElement Root => _document != null ? _document.rootVisualElement : null;
+        /// <summary>疑似デスクトップの要素（大きさはモニターの解像度）。デスクトップに置くものは、ここに入れる</summary>
+        public VisualElement Root => _surface;
+
+        //パネル全体（Game ビュー全体）。疑似デスクトップを真ん中に置き、まわりは黒い帯にする
+        VisualElement PanelRoot => _document != null ? _document.rootVisualElement : null;
+        VisualElement _surface;
 
         /// <summary>モニターの解像度。キャラクターのウィンドウの大きさの上限に使う（Game ビューによらない）</summary>
         public Vector2 Resolution { get; private set; }
 
-        /// <summary>見えている疑似デスクトップの幅・高さ（ピクセル）。高さはモニターの高さ、幅は Game ビューの縦横比による</summary>
-        public Vector2 ScreenSize
-        {
-            get
-            {
-                var root = Root;
-                if (root != null && !float.IsNaN(root.layout.width) && root.layout.width > 0f) return root.layout.size;
-                float aspect = Screen.height > 0 ? (float)Screen.width / Screen.height : Resolution.x / Resolution.y;
-                return new Vector2(Resolution.y * aspect, Resolution.y);
-            }
-        }
+        /// <summary>疑似デスクトップの幅・高さ（ピクセル）。モニターの解像度と同じ（Game ビューの大きさ・縦横比によらない）</summary>
+        public Vector2 ScreenSize => Resolution;
 
         /// <summary>タスクバーの上端（アプリの作業領域の下端。地面）</summary>
         public float GroundY => ScreenSize.y - TaskbarHeight;
@@ -85,7 +81,7 @@ namespace Antem0613.MatieCompanionSDK.Emulator
 
         void Awake()
         {
-            //アプリはモニターのピクセルで動くので、疑似デスクトップの高さをモニターの高さにし、Game ビューの高さに合わせて縮める
+            //アプリはモニターのピクセルで動くので、疑似デスクトップの大きさをモニターの解像度にし、Game ビューに収まるよう縮める（縦横比は変えない）
             var monitor = Screen.currentResolution;
             Resolution = monitor.width > 0 && monitor.height > 0 ? new Vector2(monitor.width, monitor.height) : new Vector2(1920f, 1080f);
 
@@ -93,8 +89,7 @@ namespace Antem0613.MatieCompanionSDK.Emulator
             panel.name = "CompanionEmulatorPanel";
             panel.scaleMode = PanelScaleMode.ScaleWithScreenSize;
             panel.referenceResolution = new Vector2Int(Mathf.RoundToInt(Resolution.x), Mathf.RoundToInt(Resolution.y));
-            panel.screenMatchMode = PanelScreenMatchMode.MatchWidthOrHeight;
-            panel.match = 1f;
+            panel.screenMatchMode = PanelScreenMatchMode.Expand;
             panel.sortingOrder = 100;
             panel.clearColor = true;
             panel.colorClearValue = Color.black;
@@ -112,11 +107,23 @@ namespace Antem0613.MatieCompanionSDK.Emulator
         /// <summary>デスクトップを組み立てる（最初のウィンドウ 2 つ・タスクバー）</summary>
         public void Build()
         {
-            var root = Root;
-            if (root == null) return;
+            var panelRoot = PanelRoot;
+            if (panelRoot == null) return;
 
-            root.Clear();
-            root.style.flexGrow = 1f;
+            panelRoot.Clear();
+            panelRoot.style.flexGrow = 1f;
+            panelRoot.style.justifyContent = Justify.Center;
+            panelRoot.style.alignItems = Align.Center;
+            panelRoot.style.backgroundColor = Color.black;
+
+            var root = new VisualElement { name = "desktop" };
+            root.style.width = Resolution.x;
+            root.style.height = Resolution.y;
+            root.style.flexShrink = 0f;
+            root.style.overflow = Overflow.Hidden;
+            panelRoot.Add(root);
+            _surface = root;
+
             root.style.unityFontDefinition = FontDefinition.FromFont(EmulatorStyles.Font);
             root.style.fontSize = 13;
 

@@ -7,7 +7,7 @@ using UnityEngine;
 namespace Antem0613.MatieCoreSDK.Editor
 {
     /// <summary>
-    /// キャラクターのコントローラーを組み立てる（DesktopAgent の既定のコントローラーと、SDK のマージで共通。spec/sdk.md §2.5）。
+    /// キャラクターのコントローラーを組み立てる（Matie の既定のコントローラーと、SDK のマージで共通。spec/sdk.md §2.5）。
     /// 必須の状態（<see cref="CompanionAnimatorState"/>）ごとにサブステートマシンを作り、中身（<see cref="CompanionStateContent"/>）を差し込む。
     /// ルートには状態を置かず、サブステートマシンを抜けたら、パラメーターで次の状態に振り分ける。
     /// どのサブステートマシンにも、合図（<see cref="CompanionStateSignal"/>）を付ける。歩きの中の状態には、タグ Walk を付ける
@@ -382,18 +382,33 @@ namespace Antem0613.MatieCoreSDK.Editor
             }
 
             /// <summary>
-            /// 状態に、抜ける遷移を足す。行動が変わったら endState へ（null なら Exit へ）、割り込みならすぐ Exit へ
+            /// 間に挟まったループの動きが、行動が変わったときに抜ける終了時間（1 周の終わり近く。1 未満なので周ごとに調べられる）
             /// </summary>
-            public void AddLeaveTransitions(AnimatorState from, AnimatorState endState, float duration = DefaultBlend)
+            public const float LoopLeaveExitTime = 0.9f;
+
+            /// <summary>
+            /// 状態に、抜ける遷移を足す。行動が変わったら endState へ（null なら Exit へ）、割り込みならすぐ Exit へ。
+            /// actionExitTime を渡すと、行動が変わったときは、その終了時間まで待って抜ける（間に挟まったループを最低 1 周は再生するため）
+            /// </summary>
+            public void AddLeaveTransitions(AnimatorState from, AnimatorState endState, float duration = DefaultBlend, float? actionExitTime = null)
+            {
+                AddInterruptTransitions(from, duration);
+
+                foreach (var conditions in ActionChangedConditions)
+                {
+                    AddConditions(AddTransition(from, endState, actionExitTime, duration), conditions);
+                }
+            }
+
+            /// <summary>
+            /// 状態に、割り込み（掴まれた・落ちた）ですぐ Exit へ抜ける遷移だけを足す。行動が変わっても抜けない
+            /// （ループの前の動き。そのまま次のループへ進み、ループを 1 周再生してから抜ける）
+            /// </summary>
+            public void AddInterruptTransitions(AnimatorState from, float duration = DefaultBlend)
             {
                 foreach (var conditions in InterruptConditions)
                 {
                     AddConditions(AddTransition(from, null, null, Mathf.Min(duration, 0.1f)), conditions);
-                }
-
-                foreach (var conditions in ActionChangedConditions)
-                {
-                    AddConditions(AddTransition(from, endState, null, duration), conditions);
                 }
             }
 

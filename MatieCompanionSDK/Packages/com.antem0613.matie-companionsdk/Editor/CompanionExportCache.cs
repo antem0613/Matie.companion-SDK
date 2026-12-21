@@ -5,7 +5,7 @@ using Antem0613.MatieCoreSDK;
 using UnityEngine;
 
 /// <summary>
-/// エクスポートしたときの入力内容を、キャラクターの UUID ごとにプロジェクト内のファイルへ保存する（DesktopAgent の spec/data.md §3）。
+/// エクスポートしたときの入力内容を、キャラクターの UUID ごとにプロジェクト内のファイルへ保存する（Matie の spec/data.md §3）。
 /// CompanionDescripter を外した・別のモデルに付け替えた場合でも、CompanionSDK_Exporter から入力内容と UUID を復元できる
 /// （同じ UUID で出力すれば、アプリでは同じキャラクターとして上書きされる）。
 /// </summary>

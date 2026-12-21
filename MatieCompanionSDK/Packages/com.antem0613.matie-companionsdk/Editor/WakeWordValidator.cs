@@ -5,9 +5,9 @@ using Antem0613.MatieCoreSDK;
 using UnityEngine;
 
 /// <summary>
-/// 起動ワードが DesktopAgent の音声認識（Vosk のキーワード検出）で扱えるかをエクスポート前に検証する。
-/// 語彙リスト（Editor/Vocabulary/&lt;言語&gt;.txt、1行1単語）は DesktopAgent が使用する Vosk モデルの
-/// graph/words.txt から単語のみを抽出したもの。分解ロジックは DesktopAgent と同じ MatieCoreSDK の
+/// 起動ワードが Matie の音声認識（Vosk のキーワード検出）で扱えるかをエクスポート前に検証する。
+/// 語彙リスト（Editor/Vocabulary/&lt;言語&gt;.txt、1行1単語）は Matie が使用する Vosk モデルの
+/// graph/words.txt から単語のみを抽出したもの。分解ロジックは Matie と同じ MatieCoreSDK の
 /// <see cref="WakeWordVocabulary"/> を使用するため、ここでの結果がそのまま実行時の挙動になる。
 /// </summary>
 public static class WakeWordValidator

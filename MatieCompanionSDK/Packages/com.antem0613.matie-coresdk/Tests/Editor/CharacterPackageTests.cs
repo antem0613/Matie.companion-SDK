@@ -23,6 +23,16 @@ namespace Antem0613.MatieCoreSDK.Editor.Tests
         }
 
         [Test]
+        public void ReadsLegacyCompatibilityField()
+        {
+            // アプリの名前を Matie にする前の .cmpn（desktopAgentCompatibility）も読める
+            Assert.IsTrue(CharacterPackageArchive.TryParseManifest(@"{""manifestVersion"":""1.0"",""desktopAgentCompatibility"":"">=1.0.0 <2.0.0""}", out var legacy, out _));
+            Assert.AreEqual(">=1.0.0 <2.0.0", legacy.matieCompatibility);
+            Assert.IsTrue(CharacterPackageArchive.TryParseManifest(@"{""matieCompatibility"":"">=1.2.0"",""desktopAgentCompatibility"":"">=1.0.0""}", out var both, out _));
+            Assert.AreEqual(">=1.2.0", both.matieCompatibility, "新しい名前があればそちらを使う");
+        }
+
+        [Test]
         public void PrereleaseIsBeforeRelease()
         {
             SemanticVersion.TryParse("1.0.0-beta", out var pre);
@@ -54,7 +64,7 @@ namespace Antem0613.MatieCoreSDK.Editor.Tests
             {
                 sdkPackageId = "com.antem0613.matie-companionsdk",
                 sdkPackageVersion = "0.2.0",
-                desktopAgentCompatibility = CharacterPackage.DesktopAgentCompatibility,
+                matieCompatibility = CharacterPackage.MatieCompatibility,
                 characterId = "3f2b6a1e-6a4c-4f0e-9a51-0d1b2c3d4e5f",
                 displayName = "Test",
                 model = new CharacterPackageModel { entry = "Test" },
@@ -67,7 +77,7 @@ namespace Antem0613.MatieCoreSDK.Editor.Tests
             };
         }
 
-        static CharacterPackageHost Host() => new CharacterPackageHost { DesktopAgentVersion = "1.0.0", UnityVersion = "6000.5.12f1" };
+        static CharacterPackageHost Host() => new CharacterPackageHost { MatieVersion = "1.0.0", UnityVersion = "6000.5.12f1" };
 
         static List<string> Codes(List<CharacterPackageIssue> issues) => issues.ConvertAll(i => i.code);
 
@@ -118,7 +128,7 @@ namespace Antem0613.MatieCoreSDK.Editor.Tests
         public void IncompatiblePackagesAreReported()
         {
             var manifest = ValidManifest();
-            manifest.desktopAgentCompatibility = ">=2.0.0";
+            manifest.matieCompatibility = ">=2.0.0";
             manifest.unityVersion = "6000.4.1f1";
             manifest.coreSdkVersion = "0.2.0";
             manifest.defaultControllerVersion = "0"; //版 1 より前の既定のコントローラーで書き出したもの
@@ -127,7 +137,7 @@ namespace Antem0613.MatieCoreSDK.Editor.Tests
 
             CollectionAssert.AreEqual(new[]
             {
-                CharacterPackageErrorCodes.CompatDesktopAgent,
+                CharacterPackageErrorCodes.CompatMatie,
                 CharacterPackageErrorCodes.CompatUnity,
                 CharacterPackageErrorCodes.CompatCoreSdk,
                 CharacterPackageErrorCodes.CompatDefaultController,
@@ -179,7 +189,7 @@ namespace Antem0613.MatieCoreSDK.Editor.Tests
         }
 
         [Test]
-        public void VerifyFilesReportsUnlistedMissingAndMismatched()
+        public void VerifyFilesReportsOnlyMissingFiles()
         {
             var manifest = ValidManifest();
             manifest.files = new List<CharacterPackageFile>
@@ -188,16 +198,13 @@ namespace Antem0613.MatieCoreSDK.Editor.Tests
                 new CharacterPackageFile("b", "22"),
                 new CharacterPackageFile("c", "33"),
             };
-            var actual = new Dictionary<string, string> { { "a", "11" }, { "b", "ff" }, { "d", "44" } };
+            // b は中身が変わり、d は一覧にない。どちらも書き換えの検出をやめたのでエラーにしない
+            var actual = new HashSet<string> { "a", "b", "d" };
             var issues = new List<CharacterPackageIssue>();
             CharacterPackageValidator.VerifyFiles(manifest, actual, issues);
 
-            CollectionAssert.AreEquivalent(new[]
-            {
-                CharacterPackageErrorCodes.PackageHashMismatch,
-                CharacterPackageErrorCodes.PackageMissingFile,
-                CharacterPackageErrorCodes.PackageUnlistedFile,
-            }, Codes(issues));
+            CollectionAssert.AreEquivalent(new[] { CharacterPackageErrorCodes.PackageMissingFile }, Codes(issues));
+            Assert.AreEqual("c", issues[0].detail);
         }
     }
 
@@ -235,7 +242,7 @@ namespace Antem0613.MatieCoreSDK.Editor.Tests
             return package;
         }
 
-        static CharacterPackageHost Host() => new CharacterPackageHost { DesktopAgentVersion = "1.0.0", UnityVersion = "6000.5.9f1" };
+        static CharacterPackageHost Host() => new CharacterPackageHost { MatieVersion = "1.0.0", UnityVersion = "6000.5.9f1" };
 
         [Test]
         public void WrittenPackagePassesInspectionAndExtracts()
@@ -252,7 +259,7 @@ namespace Antem0613.MatieCoreSDK.Editor.Tests
         }
 
         [Test]
-        public void TamperedFileIsRejected()
+        public void ModifiedFileIsAccepted()
         {
             string package = WritePackage(out _);
             using (var zip = ZipFile.Open(package, ZipArchiveMode.Update))
@@ -269,14 +276,13 @@ namespace Antem0613.MatieCoreSDK.Editor.Tests
                 }
             }
 
+            // 書き換えの検出はしない（中身が変わっても、一覧にないファイルがあっても取り込む）
             var inspection = CharacterPackageArchive.Inspect(package, Host());
-            Assert.IsFalse(inspection.Succeeded);
-            CollectionAssert.AreEquivalent(new[] { CharacterPackageErrorCodes.PackageHashMismatch, CharacterPackageErrorCodes.PackageUnlistedFile },
-                inspection.Issues.ConvertAll(i => i.code));
+            Assert.IsTrue(inspection.Succeeded, string.Join(", ", inspection.Issues));
         }
 
         [Test]
-        public void IncompatibleUnityIsRejectedBeforeHashing()
+        public void IncompatibleUnityIsRejectedBeforeFileCheck()
         {
             string package = WritePackage(out _);
             var host = Host();

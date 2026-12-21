@@ -28,7 +28,7 @@ namespace Antem0613.MatieCoreSDK
     }
 
     /// <summary>
-    /// アニメーターの状態に置いて、状態に入った・出たときにエフェクトを再生・停止する（DesktopAgent の spec/sdk.md §2.7）。
+    /// アニメーターの状態に置いて、状態に入った・出たときにエフェクトを再生・停止する（Matie の spec/sdk.md §2.7）。
     /// エフェクトは Unity 標準のコンポーネント（ParticleSystem・TrailRenderer・LineRenderer など）。
     /// 状態は行動（待機・座り・歩き・掴まれ・落下・着地・発話中 など）や名前付きのトリガーで移るので、それに合わせたエフェクトになる。
     /// <para>

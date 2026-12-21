@@ -5,7 +5,7 @@ using UnityEngine;
 namespace Antem0613.MatieCoreSDK
 {
     /// <summary>
-    /// 揺れモノの設定（companion_data の schemaVersion 1.5 以降。DesktopAgent の spec/sdk.md §2.7）。
+    /// 揺れモノの設定（companion_data の schemaVersion 1.5 以降。Matie の spec/sdk.md §2.7）。
     /// 形は VRM 1.0 の SpringBone にそろえる（揺れモノ = 関節の並び。関節ごとの強さ。コライダーのグループ）。
     /// 長さ（関節の当たりの半径・コライダーの半径・強さで動く量）は、キャラクターのルートの拡大率 1 のときの値で書き、
     /// 計算のときにルートの拡大率を掛ける

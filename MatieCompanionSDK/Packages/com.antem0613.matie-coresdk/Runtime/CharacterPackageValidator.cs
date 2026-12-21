@@ -4,7 +4,7 @@ using System.Collections.Generic;
 namespace Antem0613.MatieCoreSDK
 {
     /// <summary>
-    /// パッケージの検証のエラー・警告のコード（DesktopAgent の spec/sdk.md §3）。
+    /// パッケージの検証のエラー・警告のコード（Matie の spec/sdk.md §3）。
     /// </summary>
     public static class CharacterPackageErrorCodes
     {
@@ -15,8 +15,10 @@ namespace Antem0613.MatieCoreSDK
 
         public const string PackageNotSingleFile = "SDK-PACKAGE-001";
         public const string PackageInvalidExtension = "SDK-PACKAGE-002";
+        /// <summary>廃止（2026-12-21）。書き換えの検出をやめたので、読み込みでは返さない。古い版との互換のために残す。</summary>
         public const string PackageUnlistedFile = "SDK-PACKAGE-003";
         public const string PackageMissingFile = "SDK-PACKAGE-004";
+        /// <summary>廃止（2026-12-21）。書き換えの検出をやめたので、読み込みでは返さない。古い版との互換のために残す。</summary>
         public const string PackageHashMismatch = "SDK-PACKAGE-005";
 
         public const string CharNoCompanionData = "SDK-CHAR-001";
@@ -31,7 +33,7 @@ namespace Antem0613.MatieCoreSDK
         public const string AssetEntryNotFound = "SDK-ASSET-001";
         public const string AssetUnsupportedShader = "SDK-ASSET-002";
 
-        public const string CompatDesktopAgent = "SDK-COMPAT-001";
+        public const string CompatMatie = "SDK-COMPAT-001";
         public const string CompatUnity = "SDK-COMPAT-002";
         public const string CompatCoreSdk = "SDK-COMPAT-003";
         public const string CompatDefaultController = "SDK-COMPAT-004";
@@ -105,8 +107,8 @@ namespace Antem0613.MatieCoreSDK
     /// </summary>
     public class CharacterPackageHost
     {
-        /// <summary>DesktopAgent の版（semver。Application.version）。</summary>
-        public string DesktopAgentVersion = "";
+        /// <summary>Matie の版（semver。Application.version）。</summary>
+        public string MatieVersion = "";
         /// <summary>アプリの Unity の版（Application.unityVersion）。</summary>
         public string UnityVersion = "";
         public string BuildTarget = CharacterPackage.BuildTarget;
@@ -115,7 +117,7 @@ namespace Antem0613.MatieCoreSDK
     }
 
     /// <summary>
-    /// マニフェスト・互換・ファイル一覧の検証（DesktopAgent の spec/sdk.md §3・§5）。バンドルの中身は見ない。
+    /// マニフェスト・互換・ファイル一覧の検証（Matie の spec/sdk.md §3・§5）。バンドルの中身は見ない。
     /// </summary>
     public static class CharacterPackageValidator
     {
@@ -130,7 +132,7 @@ namespace Antem0613.MatieCoreSDK
 
             RequireField(manifest.sdkPackageId, "sdkPackageId", issues);
             RequireField(manifest.sdkPackageVersion, "sdkPackageVersion", issues);
-            RequireField(manifest.desktopAgentCompatibility, "desktopAgentCompatibility", issues);
+            RequireField(manifest.matieCompatibility, "matieCompatibility", issues);
             RequireField(manifest.characterId, "characterId", issues);
             RequireField(manifest.displayName, "displayName", issues);
             RequireField(manifest.model?.entry, "model.entry", issues);
@@ -151,9 +153,9 @@ namespace Antem0613.MatieCoreSDK
 
             RequireSemver(manifest.sdkPackageVersion, "sdkPackageVersion", issues);
             RequireSemver(manifest.coreSdkVersion, "coreSdkVersion", issues);
-            if (!string.IsNullOrWhiteSpace(manifest.desktopAgentCompatibility) && !VersionRange.IsValid(manifest.desktopAgentCompatibility))
+            if (!string.IsNullOrWhiteSpace(manifest.matieCompatibility) && !VersionRange.IsValid(manifest.matieCompatibility))
             {
-                issues.Add(new CharacterPackageIssue(CharacterPackageErrorCodes.ManifestInvalidSemver, $"desktopAgentCompatibility={manifest.desktopAgentCompatibility}"));
+                issues.Add(new CharacterPackageIssue(CharacterPackageErrorCodes.ManifestInvalidSemver, $"matieCompatibility={manifest.matieCompatibility}"));
             }
 
             if (!string.IsNullOrWhiteSpace(manifest.characterId) && !Guid.TryParseExact(manifest.characterId, "D", out _))
@@ -188,10 +190,10 @@ namespace Antem0613.MatieCoreSDK
                 return;
             }
 
-            if (!VersionRange.Satisfies(manifest.desktopAgentCompatibility, host.DesktopAgentVersion))
+            if (!VersionRange.Satisfies(manifest.matieCompatibility, host.MatieVersion))
             {
-                issues.Add(new CharacterPackageIssue(CharacterPackageErrorCodes.CompatDesktopAgent,
-                    $"{manifest.desktopAgentCompatibility} / DesktopAgent {host.DesktopAgentVersion}"));
+                issues.Add(new CharacterPackageIssue(CharacterPackageErrorCodes.CompatMatie,
+                    $"{manifest.matieCompatibility} / Matie {host.MatieVersion}"));
             }
 
             if (!IsUnityCompatible(manifest.unityVersion, host.UnityVersion)
@@ -215,37 +217,27 @@ namespace Antem0613.MatieCoreSDK
         }
 
         /// <summary>
-        /// コンテナの実際のファイル（パス → SHA-256）とマニフェストの一覧を突き合わせる（SDK-PACKAGE-003〜005）。
-        /// actualHashes にマニフェスト自身は含めない。
+        /// マニフェストの一覧のファイルが、コンテナに入っているかを確かめる（SDK-PACKAGE-004）。
+        /// 書き換えの検出（一覧にないファイル SDK-PACKAGE-003、ハッシュの不一致 SDK-PACKAGE-005）は行わない
+        /// （作者が作ったあとに中身が変わっても取り込む。展開するのは一覧のファイルだけ）。actualPaths にマニフェスト自身は含めない。
         /// </summary>
-        public static void VerifyFiles(CharacterPackageManifest manifest, IReadOnlyDictionary<string, string> actualHashes, List<CharacterPackageIssue> issues)
+        public static void VerifyFiles(CharacterPackageManifest manifest, ICollection<string> actualPaths, List<CharacterPackageIssue> issues)
         {
-            var listed = new HashSet<string>(StringComparer.Ordinal);
-            if (manifest?.files != null)
+            if (manifest?.files == null)
             {
-                foreach (var file in manifest.files)
-                {
-                    if (file == null || string.IsNullOrEmpty(file.path))
-                    {
-                        continue;
-                    }
-
-                    listed.Add(file.path);
-                    if (!actualHashes.TryGetValue(file.path, out string actual))
-                    {
-                        issues.Add(new CharacterPackageIssue(CharacterPackageErrorCodes.PackageMissingFile, file.path));
-                    } else if (!string.Equals(actual, file.sha256, StringComparison.OrdinalIgnoreCase))
-                    {
-                        issues.Add(new CharacterPackageIssue(CharacterPackageErrorCodes.PackageHashMismatch, file.path));
-                    }
-                }
+                return;
             }
 
-            foreach (var path in actualHashes.Keys)
+            foreach (var file in manifest.files)
             {
-                if (!listed.Contains(path))
+                if (file == null || string.IsNullOrEmpty(file.path))
                 {
-                    issues.Add(new CharacterPackageIssue(CharacterPackageErrorCodes.PackageUnlistedFile, path));
+                    continue;
+                }
+
+                if (!actualPaths.Contains(file.path))
+                {
+                    issues.Add(new CharacterPackageIssue(CharacterPackageErrorCodes.PackageMissingFile, file.path));
                 }
             }
         }

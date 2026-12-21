@@ -11,8 +11,8 @@ using UnityEngine.UIElements;
 /// <summary>
 /// キャラクタープレハブと CompanionDescripter の内容（名前・呼び名・性格設定プロンプト・
 /// ポートレート・TTS プロファイル）から AssetBundle を作り、マニフェスト・ポートレートとともに
-/// キャラクターのパッケージ（.cmpn。DesktopAgent の spec/sdk.md §2・§4）として出力するエディタウィンドウ。
-/// DesktopAgent では設定画面のキャラクターのページから追加する。
+/// キャラクターのパッケージ（.cmpn。Matie の spec/sdk.md §2・§4）として出力するエディタウィンドウ。
+/// Matie では設定画面のキャラクターのページから追加する。
 /// キャラクターの UUID は初回のエクスポートで発行し、ターゲットの CompanionDescripter に保存する。
 /// エクスポートのたびに、入力内容も CompanionDescripter に書き戻す（次回に読み込めるように）。
 ///
@@ -20,10 +20,10 @@ using UnityEngine.UIElements;
 /// マテリアルが参照するシェーダー・テクスチャ等は <see cref="CollectDependencyAssetPaths"/> で
 /// 依存関係として収集され、実体（コンパイル済みの値）としてこの AssetBundle 内に同梱される。
 /// Unity の MonoBehaviour スクリプト（C# の型）と異なり、シェーダーはリフレクションによる
-/// 型解決を必要としないため、DesktopAgent 側に同名・同一のシェーダー資産やパッケージが
+/// 型解決を必要としないため、Matie 側に同名・同一のシェーダー資産やパッケージが
 /// インストールされている必要はなく、ユーザーが任意にインポートした独自シェーダーでも
 /// そのまま読み込み・描画できる。唯一の実務上の制約は、シェーダーが対象とする
-/// レンダーパイプライン（DesktopAgent は Universal Render Pipeline を使用）が一致していることと、
+/// レンダーパイプライン（Matie は Universal Render Pipeline を使用）が一致していることと、
 /// シェーダーを <c>Shader.Find(name)</c> のようにスクリプトから動的参照していないことである。
 /// エクスポート後の <see cref="VerifyBundleAssets"/> はこれらを検証し、問題があれば警告する。
 /// </summary>
@@ -42,10 +42,10 @@ public class CompanionSDK_Exporter : EditorWindow
     private const string ExportedBundleFileName = CharacterPackage.BundleFileName;
     /// <summary>
     /// バンドル内で companion_data（JSON）に割り当てる固定のアセット名。
-    /// DesktopAgent 側も MatieCoreSDK の同じ定数を使う（文字列の一致のみが必要であり、GUID 等の同期は不要）。
+    /// Matie 側も MatieCoreSDK の同じ定数を使う（文字列の一致のみが必要であり、GUID 等の同期は不要）。
     /// </summary>
     private const string CompanionDataAssetName = CharacterPackage.CompanionDataAssetName;
-    /// <summary>DesktopAgent が採用しているレンダーパイプライン（Universal Render Pipeline）の RenderPipeline タグ値。</summary>
+    /// <summary>Matie が採用しているレンダーパイプライン（Universal Render Pipeline）の RenderPipeline タグ値。</summary>
     private const string ExpectedRenderPipelineTag = "UniversalPipeline";
 
     private ObjectField m_TargetField;
@@ -70,11 +70,11 @@ public class CompanionSDK_Exporter : EditorWindow
     private Button m_LoadButton;
     private Button m_ExportButton;
 
-    /// <summary>DesktopAgent のデータフォルダを手で選んだときに保存する EditorPrefs のキー（空なら自動で探す）。</summary>
-    private const string AppDataFolderPrefKey = "Matie.CompanionSDK.DesktopAgentDataFolder";
+    /// <summary>Matie のデータフォルダを手で選んだときに保存する EditorPrefs のキー（空なら自動で探す）。</summary>
+    private const string AppDataFolderPrefKey = "Matie.CompanionSDK.MatieDataFolder";
 
-    // DesktopAgent のデータ（登録済みのサービスと読み込み済みのキャラクター）。ウィンドウを作るたびに読み直す
-    private DesktopAgentAppData _appData = new DesktopAgentAppData();
+    // Matie のデータ（登録済みのサービスと読み込み済みのキャラクター）。ウィンドウを作るたびに読み直す
+    private MatieAppData _appData = new MatieAppData();
     private string _appDataFolder;
     // サービスの選択肢に対応する id（0 番目は「指定しない」の空文字）
     private readonly List<string> _ttsServiceIds = new List<string>();
@@ -188,10 +188,10 @@ public class CompanionSDK_Exporter : EditorWindow
         Validate();
     }
 
-    // ─── DesktopAgent のデータ（サービス・読み込み済みのキャラクター） ────────────────
+    // ─── Matie のデータ（サービス・読み込み済みのキャラクター） ────────────────
 
     /// <summary>
-    /// DesktopAgent のデータフォルダから、登録済みのサービスと読み込み済みのキャラクターを読む（spec/sdk.md §2.4）。
+    /// Matie のデータフォルダから、登録済みのサービスと読み込み済みのキャラクターを読む（spec/sdk.md §2.4）。
     /// フォルダは手で選んだもの（EditorPrefs）を優先し、なければ LocalLow から探す。
     /// </summary>
     private void LoadAppData()
@@ -199,19 +199,19 @@ public class CompanionSDK_Exporter : EditorWindow
         string chosen = EditorPrefs.GetString(AppDataFolderPrefKey, string.Empty);
         _appDataFolder = !string.IsNullOrEmpty(chosen) && Directory.Exists(chosen)
             ? chosen
-            : DesktopAgentDataLayout.FindDataFolder(GetLocalLowPath());
-        _appData = _appDataFolder != null ? DesktopAgentAppData.Load(_appDataFolder) : new DesktopAgentAppData();
+            : MatieDataLayout.FindDataFolder(GetLocalLowPath());
+        _appData = _appDataFolder != null ? MatieAppData.Load(_appDataFolder) : new MatieAppData();
 
         foreach (var problem in _appData.Problems)
         {
-            Debug.LogWarning($"{nameof(CompanionSDK_Exporter)}: DesktopAgent のデータを読めませんでした: {problem}");
+            Debug.LogWarning($"{nameof(CompanionSDK_Exporter)}: Matie のデータを読めませんでした: {problem}");
         }
 
         if (m_AppDataLabel != null)
         {
             m_AppDataLabel.text = _appDataFolder == null
-                ? "DesktopAgent のデータ: 見つかりません（サービスは選べません。DesktopAgent を一度起動するか、フォルダを選んでください）"
-                : $"DesktopAgent のデータ: {_appDataFolder}（サービス {_appData.Services.Count} 件、キャラクター {_appData.Characters.Count} 件）";
+                ? "Matie のデータ: 見つかりません（サービスは選べません。Matie を一度起動するか、フォルダを選んでください）"
+                : $"Matie のデータ: {_appDataFolder}（サービス {_appData.Services.Count} 件、キャラクター {_appData.Characters.Count} 件）";
         }
     }
 
@@ -229,14 +229,14 @@ public class CompanionSDK_Exporter : EditorWindow
 
     private void OnChooseAppDataFolderClicked()
     {
-        string selected = EditorUtility.OpenFolderPanel("DesktopAgent のデータフォルダを選ぶ（Settings と Characters があるフォルダ）",
+        string selected = EditorUtility.OpenFolderPanel("Matie のデータフォルダを選ぶ（Settings と Characters があるフォルダ）",
             _appDataFolder ?? GetLocalLowPath(), string.Empty);
         if (string.IsNullOrEmpty(selected)) return;
 
-        if (!File.Exists(Path.Combine(selected, DesktopAgentDataLayout.SettingsRelativePath)))
+        if (!File.Exists(Path.Combine(selected, MatieDataLayout.SettingsRelativePath)))
         {
-            if (!EditorUtility.DisplayDialog("DesktopAgent のデータ",
-                $"選んだフォルダに {DesktopAgentDataLayout.SettingsRelativePath} がありません。このフォルダを使いますか？",
+            if (!EditorUtility.DisplayDialog("Matie のデータ",
+                $"選んだフォルダに {MatieDataLayout.SettingsRelativePath} がありません。このフォルダを使いますか？",
                 "使う", "やめる"))
             {
                 return;
@@ -251,7 +251,7 @@ public class CompanionSDK_Exporter : EditorWindow
 
     /// <summary>
     /// サービスの選択肢を作る。先頭は「指定しない」（空。アプリの既定を使う）。今の値が登録されていなければ「未登録」として残す
-    /// （DesktopAgent のデータが見つからない環境で、保存済みの値を消さないため）。
+    /// （Matie のデータが見つからない環境で、保存済みの値を消さないため）。
     /// </summary>
     private void ShowServiceChoices(DropdownField field, List<string> ids, string role, string selectedId)
     {
@@ -271,7 +271,7 @@ public class CompanionSDK_Exporter : EditorWindow
         if (index < 0)
         {
             ids.Add(selected);
-            choices.Add($"{selected}（DesktopAgent に未登録）");
+            choices.Add($"{selected}（Matie に未登録）");
             index = ids.Count - 1;
         }
 
@@ -328,7 +328,7 @@ public class CompanionSDK_Exporter : EditorWindow
         {
             adoptUuid = EditorUtility.DisplayDialog("キャラクター ID",
                 $"ターゲットは別のキャラクター ID（{currentUuid}）を持っています。\n\n"
-                + $"読み込んだ ID（{entry.characterUuid}）で出力すると、DesktopAgent ではその ID のキャラクターとして上書きされます。"
+                + $"読み込んだ ID（{entry.characterUuid}）で出力すると、Matie ではその ID のキャラクターとして上書きされます。"
                 + "今の ID のまま出力すると、入力内容だけを使います。",
                 "読み込んだ ID を使う", "今の ID のまま");
         }
@@ -389,6 +389,8 @@ public class CompanionSDK_Exporter : EditorWindow
         _pendingUuid = string.Empty;
 
         CompanionDescripter existing = _target != null ? _target.GetComponent<CompanionDescripter>() : null;
+        SetupMissingComponents();
+
         if (existing != null)
         {
             LoadFieldsFromDescriptor(existing);
@@ -406,6 +408,52 @@ public class CompanionSDK_Exporter : EditorWindow
 
         RefreshCacheList();
         Validate();
+    }
+
+    /// <summary>
+    /// ターゲットに足りない設定のコンポーネントを付ける（<see cref="CompanionCharacterSetup"/>）。
+    /// プレハブのアセットはプレハブを開いて付けて保存し、シーンのオブジェクトは Undo で付けてシーンを変更ありにする（保存はしない）。
+    /// インポートしたモデル（FBX など）のアセットは変えられないので何もしない（エクスポートの検証でシーンに置くよう伝える）
+    /// </summary>
+    private void SetupMissingComponents()
+    {
+        if (_target == null) return;
+
+        string assetPath = AssetDatabase.GetAssetPath(_target);
+        List<string> added;
+        if (string.IsNullOrEmpty(assetPath))
+        {
+            added = CompanionCharacterSetup.SetupMissing(_target);
+            if (added.Count > 0) EditorSceneManager.MarkSceneDirty(_target.scene);
+        }
+        else
+        {
+            if (PrefabUtility.GetPrefabAssetType(_target) != PrefabAssetType.Regular
+                && PrefabUtility.GetPrefabAssetType(_target) != PrefabAssetType.Variant) return;
+
+            GameObject root = PrefabUtility.LoadPrefabContents(assetPath);
+            try
+            {
+                added = CompanionCharacterSetup.SetupMissing(root);
+                if (added.Count > 0) PrefabUtility.SaveAsPrefabAsset(root, assetPath);
+            }
+            finally
+            {
+                PrefabUtility.UnloadPrefabContents(root);
+            }
+
+            if (added.Count > 0)
+            {
+                // 保存で再インポートされたアセットを指し直す
+                _target = AssetDatabase.LoadAssetAtPath<GameObject>(assetPath);
+                m_TargetField?.SetValueWithoutNotify(_target);
+            }
+        }
+
+        if (added.Count > 0)
+        {
+            Debug.Log($"{nameof(CompanionSDK_Exporter)}: 「{_target.name}」に足りないコンポーネントを付けました（{string.Join("・", added)}）。", _target);
+        }
     }
 
     private void LoadFieldsFromDescriptor(CompanionDescripter descriptor)
@@ -494,10 +542,10 @@ public class CompanionSDK_Exporter : EditorWindow
         RebuildWakeWordList();
         m_PersonalityField?.SetValueWithoutNotify(_personalityValue);
         m_GreetingsField?.SetValueWithoutNotify(_greetingsValue);
-        ShowServiceChoices(m_TtsServiceField, _ttsServiceIds, DesktopAgentAppData.RoleTts, _ttsServiceValue);
+        ShowServiceChoices(m_TtsServiceField, _ttsServiceIds, MatieAppData.RoleTts, _ttsServiceValue);
         m_TtsSpeakerField?.SetValueWithoutNotify(_ttsSpeakerValue);
         m_TtsStyleField?.SetValueWithoutNotify(_ttsStyleValue);
-        ShowServiceChoices(m_AgentServiceField, _agentServiceIds, DesktopAgentAppData.RoleAgent, _agentServiceValue);
+        ShowServiceChoices(m_AgentServiceField, _agentServiceIds, MatieAppData.RoleAgent, _agentServiceValue);
         UpdatePortraitPreview();
         UpdateUuidLabel();
     }
@@ -1046,16 +1094,16 @@ public class CompanionSDK_Exporter : EditorWindow
 
             if (string.IsNullOrWhiteSpace(_ttsServiceValue))
                 errors.Add(new ErrorContent($"[{CharacterPackageErrorCodes.WarnTtsUnset}] TTS（サービス）が未選択です（アプリの割り当て・既定の TTS を使います）", ErrorLevel.Warning));
-            else if (_appDataFolder != null && _appData.FindService(_ttsServiceValue, DesktopAgentAppData.RoleTts) == null)
-                errors.Add(new ErrorContent($"TTS のサービス「{_ttsServiceValue}」はこの PC の DesktopAgent に登録されていません（登録されていないアプリでは、アプリの既定の TTS を使います）", ErrorLevel.Warning));
+            else if (_appDataFolder != null && _appData.FindService(_ttsServiceValue, MatieAppData.RoleTts) == null)
+                errors.Add(new ErrorContent($"TTS のサービス「{_ttsServiceValue}」はこの PC の Matie に登録されていません（登録されていないアプリでは、アプリの既定の TTS を使います）", ErrorLevel.Warning));
 
             if (!string.IsNullOrWhiteSpace(_ttsServiceValue) && string.IsNullOrWhiteSpace(m_TtsSpeakerField?.value))
                 errors.Add(new ErrorContent("TTS の話者ID (speakerId) が未入力です（エンジンの既定の話者を使います）", ErrorLevel.Warning));
 
             if (string.IsNullOrWhiteSpace(_agentServiceValue))
                 errors.Add(new ErrorContent($"[{CharacterPackageErrorCodes.WarnAgentUnset}] エージェント（サービス）が未選択です（アプリの割り当て・既定のエージェントを使います）", ErrorLevel.Warning));
-            else if (_appDataFolder != null && _appData.FindService(_agentServiceValue, DesktopAgentAppData.RoleAgent) == null)
-                errors.Add(new ErrorContent($"エージェントのサービス「{_agentServiceValue}」はこの PC の DesktopAgent に登録されていません（登録されていないアプリでは、アプリの既定のエージェントを使います）", ErrorLevel.Warning));
+            else if (_appDataFolder != null && _appData.FindService(_agentServiceValue, MatieAppData.RoleAgent) == null)
+                errors.Add(new ErrorContent($"エージェントのサービス「{_agentServiceValue}」はこの PC の Matie に登録されていません（登録されていないアプリでは、アプリの既定のエージェントを使います）", ErrorLevel.Warning));
 
             ValidateWakeWords(errors, ref hasCritical);
         }
@@ -1171,7 +1219,7 @@ public class CompanionSDK_Exporter : EditorWindow
             }
             mergeIssues.AddRange(characterIssues);
 
-            // DesktopAgent 側で Missing Script が発生した際に原因を特定できるよう、
+            // Matie 側で Missing Script が発生した際に原因を特定できるよう、
             // エクスポート対象ヒエラルキー内の全カスタムスクリプトの GUID を Console に出力する
             LogAllCustomScriptGuids(assetPath);
 
@@ -1190,10 +1238,10 @@ public class CompanionSDK_Exporter : EditorWindow
                 try
                 {
                     // プレハブのアセット名は Unity の既定（拡張子付きのフルパス）のままにする
-                    // （DesktopAgent 側の ReadMetaFromBundleAsync が ".prefab" で終わる名前を
+                    // （Matie 側の ReadMetaFromBundleAsync が ".prefab" で終わる名前を
                     // 前提に検索しているため、ここを変更すると検出できなくなる）。
                     // companion_data のみ、固定名 CompanionDataAssetName に正規化する
-                    // （DesktopAgent 側が固定名で直接ロードできるようにするため）。
+                    // （Matie 側が固定名で直接ロードできるようにするため）。
                     var build = new AssetBundleBuild
                     {
                         assetBundleName = ExportedBundleFileName,
@@ -1280,7 +1328,7 @@ public class CompanionSDK_Exporter : EditorWindow
 
                 string resultMessage = $"キャラクターのパッケージを出力しました:\n{savePath}\n\n" +
                     $"キャラクター ID: {characterUuid}\n\n" +
-                    "DesktopAgent の設定画面のキャラクターのページにある「キャラクターを追加」から読み込んでください。";
+                    "Matie の設定画面のキャラクターのページにある「キャラクターを追加」から読み込んでください。";
 
                 bundleWarnings.AddRange(mergeIssues.ConvertAll(DescribeCharacterIssue));
                 if (bundleWarnings.Count > 0)
@@ -1574,21 +1622,21 @@ public class CompanionSDK_Exporter : EditorWindow
                     continue;
                 }
 
-                // シェーダーアセット自体は実体としてバンドルに同梱されるため、DesktopAgent 側に
+                // シェーダーアセット自体は実体としてバンドルに同梱されるため、Matie 側に
                 // 同じパッケージがインストールされていなくても動作する。ただし RenderPipeline タグが
-                // DesktopAgent の採用する URP（UniversalPipeline）と異なる場合は描画できない。
+                // Matie の採用する URP（UniversalPipeline）と異なる場合は描画できない。
                 string renderPipelineTag = material.GetTag("RenderPipeline", true, string.Empty);
                 if (string.IsNullOrEmpty(renderPipelineTag))
                 {
                     issues.Add(new ErrorContent(
                         $"マテリアル '{material.name}' のシェーダー '{material.shader.name}' は描画するパイプラインを指定していません。"
-                        + "URP で正しく表示されるか、DesktopAgent で確認してください。", ErrorLevel.Warning));
+                        + "URP で正しく表示されるか、Matie で確認してください。", ErrorLevel.Warning));
                 }
                 else if (!string.Equals(renderPipelineTag, ExpectedRenderPipelineTag, StringComparison.OrdinalIgnoreCase))
                 {
                     issues.Add(new ErrorContent(assetCode +
                         $"マテリアル '{material.name}' のシェーダーは RenderPipeline='{renderPipelineTag}' 向けです。"
-                        + $"DesktopAgent は Universal Render Pipeline（{ExpectedRenderPipelineTag}）のシェーダーしか描画できません。", ErrorLevel.Critical));
+                        + $"Matie は Universal Render Pipeline（{ExpectedRenderPipelineTag}）のシェーダーしか描画できません。", ErrorLevel.Critical));
                 }
             }
 
@@ -1630,8 +1678,8 @@ public class CompanionSDK_Exporter : EditorWindow
     /// エクスポート対象プレハブのヒエラルキー内にある、組み込み型ではない全カスタムスクリプト
     /// （MonoBehaviour）について、スクリプト名・アセットパス・GUID を Console に一覧出力する。
     /// CompanionDescripter は companion_data（JSON）経由で受け渡されるためバンドルには含まれないが、
-    /// VRM/uLipSync 等、他のカスタムスクリプトが DesktopAgent 側で Missing Script になった場合は、
-    /// この一覧と DesktopAgent プロジェクト側の対応スクリプトの GUID を突き合わせることで
+    /// VRM/uLipSync 等、他のカスタムスクリプトが Matie 側で Missing Script になった場合は、
+    /// この一覧と Matie プロジェクト側の対応スクリプトの GUID を突き合わせることで
     /// どのコンポーネントが原因かを特定できる。
     /// </summary>
     private static void LogAllCustomScriptGuids(string assetPath)
@@ -1663,18 +1711,18 @@ public class CompanionSDK_Exporter : EditorWindow
         Debug.Log(
             $"{nameof(CompanionSDK_Exporter)}: エクスポート対象ヒエラルキー内のカスタムスクリプト一覧 ({assetPath}):\n"
             + string.Join("\n", lines)
-            + "\n\nDesktopAgent 側でこのバンドルの読み込み時に Missing Script が発生する場合は、"
-            + "上記 GUID のいずれかが DesktopAgent プロジェクト内の対応スクリプトの GUID と一致していません。"
+            + "\n\nMatie 側でこのバンドルの読み込み時に Missing Script が発生する場合は、"
+            + "上記 GUID のいずれかが Matie プロジェクト内の対応スクリプトの GUID と一致していません。"
             + "対応する .cs.meta の guid を比較・同期してください（CompanionDescripter 自体は対象外）。");
     }
 
     /// <summary>
     /// プレハブ内に CompanionDescripter が残っている場合は取り除き（バンドルに含めないため）、
     /// 現在の入力内容から <see cref="CompanionCharacterData"/> を作成して JSON の TextAsset として
-    /// 書き出す。MonoBehaviour の型を直接バンドルへ含めると、SDK プロジェクトと DesktopAgent
+    /// 書き出す。MonoBehaviour の型を直接バンドルへ含めると、SDK プロジェクトと Matie
     /// プロジェクトのスクリプト GUID が完全に一致しない限り「Missing Script」になり得るため、
     /// 代わりに JSON（プレーンテキスト）としてデータを受け渡す。
-    /// DesktopAgent 側は読み込み時にこの JSON を解析し、自身の CompanionDescripter を
+    /// Matie 側は読み込み時にこの JSON を解析し、自身の CompanionDescripter を
     /// 新規にアタッチしてデータを設定する。
     /// </summary>
     /// <param name="assetPath">プレハブアセットのパス。</param>
@@ -1923,8 +1971,8 @@ public class CompanionSDK_Exporter : EditorWindow
         {
             int choice = EditorUtility.DisplayDialogComplex("キャラクター ID の重複",
                 $"「{duplicate.gameObject.name}」も同じキャラクター ID（{uuid}）を持っています。\n\n"
-                + "新しい ID を発行すると、DesktopAgent では別のキャラクターとして追加されます。"
-                + "今の ID のまま出力すると、DesktopAgent にある同じ ID のキャラクターを上書きします。",
+                + "新しい ID を発行すると、Matie では別のキャラクターとして追加されます。"
+                + "今の ID のまま出力すると、Matie にある同じ ID のキャラクターを上書きします。",
                 "新しい ID を発行", "キャンセル", "今の ID のまま");
             if (choice == 1) return null;
             regenerate = choice == 0;
@@ -1981,8 +2029,8 @@ public class CompanionSDK_Exporter : EditorWindow
     }
 
     /// <summary>
-    /// DesktopAgent に同じ UUID のキャラクターが読み込み済みなら、上書きになることを確かめる（spec/data.md §3）。
-    /// 続けるなら true。DesktopAgent のデータが見つからない場合は確かめない。
+    /// Matie に同じ UUID のキャラクターが読み込み済みなら、上書きになることを確かめる（spec/data.md §3）。
+    /// 続けるなら true。Matie のデータが見つからない場合は確かめない。
     /// </summary>
     private bool ConfirmOverwriteInApp(string characterUuid)
     {
@@ -1990,9 +2038,9 @@ public class CompanionSDK_Exporter : EditorWindow
         var loaded = _appData.FindCharacter(characterUuid);
         if (loaded == null) return true;
 
-        return EditorUtility.DisplayDialog("DesktopAgent のキャラクターの上書き",
-            $"この PC の DesktopAgent には、同じキャラクター ID のキャラクター「{loaded.displayName}」が読み込まれています。\n\n"
-            + "出力したパッケージを DesktopAgent に追加すると、そのキャラクターが新しい内容で置き換えられます"
+        return EditorUtility.DisplayDialog("Matie のキャラクターの上書き",
+            $"この PC の Matie には、同じキャラクター ID のキャラクター「{loaded.displayName}」が読み込まれています。\n\n"
+            + "出力したパッケージを Matie に追加すると、そのキャラクターが新しい内容で置き換えられます"
             + "（アプリの設定でキャラクターごとに変えた内容は残ります）。\n\n"
             + $"キャラクター ID: {characterUuid}",
             "出力する", "キャンセル");
@@ -2097,7 +2145,7 @@ public class CompanionSDK_Exporter : EditorWindow
         {
             sdkPackageId = sdkPackage?.name ?? "com.antem0613.matie-companionsdk",
             sdkPackageVersion = sdkPackage?.version ?? "0.0.0",
-            desktopAgentCompatibility = CharacterPackage.DesktopAgentCompatibility,
+            matieCompatibility = CharacterPackage.MatieCompatibility,
             characterId = characterUuid,
             displayName = displayName,
             model = new CharacterPackageModel { entry = modelEntry },
@@ -2122,7 +2170,7 @@ public class CompanionSDK_Exporter : EditorWindow
 
     /// <summary>
     /// プロジェクトの Unity が SDK の対応する Unity（package.json の unity / unityRelease）と違えば、更新か作り直しを勧める文を返す
-    /// （DesktopAgent は Unity のメジャー・マイナーが違うパッケージを読み込まない。spec/sdk.md §1.4）。
+    /// （Matie は Unity のメジャー・マイナーが違うパッケージを読み込まない。spec/sdk.md §1.4）。
     /// </summary>
     private static string GetUnityVersionMismatchMessage()
     {
@@ -2149,7 +2197,7 @@ public class CompanionSDK_Exporter : EditorWindow
         if (CharacterPackageValidator.IsUnityCompatible(info.unity, Application.unityVersion)) return null;
 
         s_unityVersionMessage = $"この SDK は Unity {supported} 用です（プロジェクトは {Application.unityVersion}）。"
-            + $"DesktopAgent は Unity {info.unity} 以外で作ったキャラクターを読み込めません。プロジェクトの Unity を更新するか、Unity {supported} でプロジェクトを作り直してください。";
+            + $"Matie は Unity {info.unity} 以外で作ったキャラクターを読み込めません。プロジェクトの Unity を更新するか、Unity {supported} でプロジェクトを作り直してください。";
         return s_unityVersionMessage;
     }
 }

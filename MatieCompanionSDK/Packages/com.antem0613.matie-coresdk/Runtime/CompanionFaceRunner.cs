@@ -5,7 +5,7 @@ using UnityEngine;
 namespace Antem0613.MatieCoreSDK
 {
     /// <summary>
-    /// 表情とリップシンクを出す。アプリとエミュレーターがキャラクターのルートに付ける（DesktopAgent の spec/sdk.md §2.8）。
+    /// 表情とリップシンクを出す。アプリとエミュレーターがキャラクターのルートに付ける（Matie の spec/sdk.md §2.8）。
     /// <list type="bullet">
     /// <item>表情: <see cref="SetEmotion"/> の強さを、コントローラーの表情のレイヤー（<see cref="CompanionAnimatorParameters.EmotionLayer"/>）に渡す。
     /// レイヤーの重みはクリップのある感情の強さの合計、各感情のパラメーターはその中の割合（<see cref="ComputeEmotionWeights"/>）。

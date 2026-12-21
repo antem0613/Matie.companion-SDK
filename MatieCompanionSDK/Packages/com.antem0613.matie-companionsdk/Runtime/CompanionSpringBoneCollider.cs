@@ -2,7 +2,7 @@ using Antem0613.MatieCoreSDK;
 using UnityEngine;
 
 /// <summary>
-/// 揺れモノが当たるコライダー（DesktopAgent の spec/sdk.md §2.7）。頭・体・腕などの骨に付け、<see cref="CompanionSpringBoneColliderGroup"/> にまとめる。
+/// 揺れモノが当たるコライダー（Matie の spec/sdk.md §2.7）。頭・体・腕などの骨に付け、<see cref="CompanionSpringBoneColliderGroup"/> にまとめる。
 /// エクスポート時に companion_data に書き、このコンポーネントは取り除く
 /// </summary>
 [AddComponentMenu("Matie.companion/Spring Bone Collider")]

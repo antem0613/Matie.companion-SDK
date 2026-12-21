@@ -7,7 +7,7 @@ namespace Antem0613.MatieCoreSDK
     /// キャラクターのメタデータ（呼び名・起動ワード・性格設定プロンプト・ポートレート・TTS プロファイル等）を
     /// プレーンなデータとして受け渡すためのコンテナ。JsonUtility 互換。
     /// MatieCompanionSDK はこのクラスを JSON 化した TextAsset をキャラクターバンドルに同梱し、
-    /// DesktopAgent はそれを読み取ってキャラクターを構成する。
+    /// Matie はそれを読み取ってキャラクターを構成する。
     /// </summary>
     [Serializable]
     public class CompanionCharacterData
@@ -41,7 +41,7 @@ namespace Antem0613.MatieCoreSDK
 
         /// <summary>
         /// キャラクターの既定の TTS のサービスの id（schemaVersion 1.2 以降）。アプリに登録済みのサービスから選ぶ。
-        /// 空なら指定なし（アプリの既定を使う）。アプリでの優先順位は DesktopAgent の spec/data.md §2.2。
+        /// 空なら指定なし（アプリの既定を使う）。アプリでの優先順位は Matie の spec/data.md §2.2。
         /// </summary>
         public string ttsServiceId = "";
 

@@ -2,7 +2,7 @@ using Antem0613.MatieCoreSDK;
 using UnityEngine;
 
 /// <summary>
-/// 吹き出しの基準点（DesktopAgent の spec/sdk.md §2.7）。キャラクターのヒエラルキーに置いた空のオブジェクトに付ける。
+/// 吹き出しの基準点（Matie の spec/sdk.md §2.7）。キャラクターのヒエラルキーに置いた空のオブジェクトに付ける。
 /// 位置は吹き出しのしっぽの先で、左の基準点からは吹き出しが左上へ、右の基準点からは右上へ伸びる。
 /// エクスポート時に、正面を向いた状態でのルートからのオフセットを companion_data に書き、このコンポーネントは取り除く。
 /// アプリでは、キャラクターの回転にもアニメーションにも追従しない（書き出したときの位置のまま）。
@@ -68,6 +68,9 @@ public class SpeechBubbleAnchor : MonoBehaviour, ICompanionDataWriter
     }
 
 #if UNITY_EDITOR
+    /// <summary>シーンビューの基準点と吹き出しの色（空の水色・地面の緑になじまないオレンジ）</summary>
+    public static readonly Color GizmoColor = new Color(1f, 0.45f, 0.05f, 0.95f);
+
     void OnDrawGizmos()
     {
         var root = FindRoot();
@@ -75,7 +78,7 @@ public class SpeechBubbleAnchor : MonoBehaviour, ICompanionDataWriter
         var rotation = root != null ? root.rotation : transform.rotation;
         float dot = PreviewBubblePixels.y * WorldUnitsPerPixel * scale * 0.1f;
 
-        Gizmos.color = new Color(0.3f, 0.75f, 1f, 0.9f);
+        Gizmos.color = GizmoColor;
         Gizmos.DrawSphere(transform.position, dot);
 
         if (side != AnchorSide.Both)

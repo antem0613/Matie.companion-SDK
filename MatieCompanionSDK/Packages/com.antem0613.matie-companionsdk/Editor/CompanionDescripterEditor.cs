@@ -4,14 +4,14 @@ using UnityEditor;
 using UnityEngine;
 
 /// <summary>
-/// CompanionDescripter のインスペクター。いつもの項目の下に、吹き出しの基準点（DesktopAgent の spec/sdk.md §2.7）と、表情とリップシンク（§2.8）の設定を出す。
+/// CompanionDescripter のインスペクター。いつもの項目の下に、吹き出しの基準点（Matie の spec/sdk.md §2.7）と、表情とリップシンク（§2.8）の設定を出す。
 /// 基準点の値は、ルートの下の <see cref="SpeechBubbleAnchor"/> のオブジェクトの位置そのもの（ここではそのオブジェクトを作る・消す・動かす）。
 /// このコンポーネントを選んでいる間は、シーンビューに左右の基準点を動かすハンドルを出す
 /// </summary>
 [CustomEditor(typeof(CompanionDescripter))]
 public class CompanionDescripterEditor : Editor
 {
-    static readonly Color HandleColor = new Color(0.3f, 0.75f, 1f, 1f);
+    static GUIStyle s_labelStyle;
     static bool s_bubbleFoldout = true;
     static bool s_faceFoldout = true;
 
@@ -182,8 +182,8 @@ public class CompanionDescripterEditor : Editor
         {
             var t = anchor.transform;
             float size = HandleUtility.GetHandleSize(t.position);
-            Handles.color = HandleColor;
-            Handles.Label(t.position + root.up * (size * 0.25f), LabelOf(anchor.side), EditorStyles.whiteBoldLabel);
+            Handles.color = SpeechBubbleAnchor.GizmoColor;
+            Handles.Label(t.position + root.up * (size * 0.25f), LabelOf(anchor.side), LabelStyle);
 
             EditorGUI.BeginChangeCheck();
             var moved = Handles.PositionHandle(t.position, root.rotation);
@@ -192,6 +192,20 @@ public class CompanionDescripterEditor : Editor
                 Undo.RecordObject(t, "吹き出しの基準点を動かす");
                 t.position = moved;
             }
+        }
+    }
+
+    /// <summary>ハンドルの名前（基準点と同じ色の太字）</summary>
+    static GUIStyle LabelStyle
+    {
+        get
+        {
+            if (s_labelStyle == null)
+            {
+                s_labelStyle = new GUIStyle(EditorStyles.boldLabel);
+                s_labelStyle.normal.textColor = SpeechBubbleAnchor.GizmoColor;
+            }
+            return s_labelStyle;
         }
     }
 

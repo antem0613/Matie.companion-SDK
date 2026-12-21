@@ -11,7 +11,7 @@ namespace Antem0613.MatieCoreSDK
     }
 
     /// <summary>
-    /// 吹き出しの基準点（companion_data の schemaVersion 1.5 以降。左右に分けたのは 1.6 以降。DesktopAgent の spec/sdk.md §2.7）。
+    /// 吹き出しの基準点（companion_data の schemaVersion 1.5 以降。左右に分けたのは 1.6 以降。Matie の spec/sdk.md §2.7）。
     /// 基準点は吹き出しのしっぽの先の位置で、左に出すときは左の基準点から左上へ、右に出すときは右の基準点から右上へ吹き出しが伸びる。
     /// キャラクターのルートからの固定の位置で、キャラクターの回転にもアニメーションにも追従しない
     /// （歩くときの ±90 度の回転などで吹き出しが振られないようにするため）

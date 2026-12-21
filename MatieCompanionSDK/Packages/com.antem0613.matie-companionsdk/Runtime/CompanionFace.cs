@@ -4,7 +4,7 @@ using Antem0613.MatieCoreSDK;
 using UnityEngine;
 
 /// <summary>
-/// 表情とリップシンク（DesktopAgent の spec/sdk.md §2.8）。キャラクターのルートに付ける。
+/// 表情とリップシンク（Matie の spec/sdk.md §2.8）。キャラクターのルートに付ける。
 /// 感情（neutral・happy・angry・sad・relaxed・surprised）ごとの表情をアニメーションクリップで、母音（A・I・U・E・O）ごとの口の形をシェイプキーの組で決める。
 /// アプリは表情のクリップをループ再生し、エージェントの応答の感情の強さで混ぜる（コントローラーの表情のレイヤー）。口は話している声の母音と大きさで混ぜる。
 /// エクスポート時に、表情のクリップはコントローラーに、口の形は companion_data の face に入れ、このコンポーネントは取り除く

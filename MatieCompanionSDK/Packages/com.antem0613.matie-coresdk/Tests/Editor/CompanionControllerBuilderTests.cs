@@ -151,6 +151,83 @@ namespace Antem0613.MatieCoreSDK.Editor.Tests
             Assert.AreEqual(CompanionDefaultMotions.Idles.Length > 0, controller.parameters.Any(p => p.name == CompanionDefaultMotions.IdleIndex));
         }
 
+        [Test]
+        public void Build_DefaultSit_PlaysTheLoopOnceBeforeStandingUp()
+        {
+            var settings = new CompanionControllerBuilder.Settings { FindClip = Clip };
+            var sit = Machine(CompanionControllerBuilder.Build(OutputPath, settings).Controller, CompanionAnimatorState.Sit);
+            var style = CompanionDefaultMotions.SitStyles[0];
+            AnimatorState State(string name) => sit.states.Single(s => s.state.name == style.Name + "/" + name).state;
+            var enter = State("Enter");
+            var hub = State("Hub");
+            var exit = State("Exit");
+
+            //座り始めは、行動が変わっても立たずに Hub へ進む（割り込みではすぐ抜ける）
+            Assert.IsFalse(enter.transitions.Any(t => HasCondition(t, CompanionAnimatorParameters.GroundAction, AnimatorConditionMode.NotEqual)));
+            Assert.IsTrue(enter.transitions.Any(t => t.isExit && !t.hasExitTime && HasCondition(t, CompanionAnimatorParameters.IsGrabbed, AnimatorConditionMode.If)));
+            Assert.IsTrue(enter.transitions.Any(t => t.destinationState == hub));
+
+            //Hub は、行動が変わったら 1 周の終わり近くで立つ。その遷移は Hub のほかの遷移より先に調べる
+            var leave = hub.transitions.Single(t => t.destinationState == exit);
+            Assert.IsTrue(HasCondition(leave, CompanionAnimatorParameters.GroundAction, AnimatorConditionMode.NotEqual));
+            Assert.IsTrue(leave.hasExitTime);
+            Assert.AreEqual(CompanionControllerBuilder.Context.LoopLeaveExitTime, leave.exitTime, 1e-4f);
+            Assert.Less(leave.exitTime, 1f, "1 未満でないと周ごとに調べられない");
+            var others = hub.transitions.Where(t => !t.isExit && t.destinationState != exit).ToList();
+            Assert.IsTrue(others.All(t => System.Array.IndexOf(hub.transitions, t) > System.Array.IndexOf(hub.transitions, leave)));
+            Assert.IsTrue(hub.transitions.Any(t => t.isExit && !t.hasExitTime && HasCondition(t, CompanionAnimatorParameters.IsFalling, AnimatorConditionMode.If)));
+        }
+
+        AnimationClip LoopingClip(string name)
+        {
+            var clip = Clip(name);
+            var clipSettings = AnimationUtility.GetAnimationClipSettings(clip);
+            clipSettings.loopTime = true;
+            AnimationUtility.SetAnimationClipSettings(clip, clipSettings);
+            return clip;
+        }
+
+        [Test]
+        public void FromController_LoopBetweenStartAndEnd_PlaysOnceBeforeTheEnd()
+        {
+            var source = AnimatorController.CreateAnimatorControllerAtPath(Folder + "/LoopSource.controller");
+            var root = source.layers[0].stateMachine;
+            var start = root.AddState("Start");
+            start.motion = Clip("StartClip");
+            var loop = root.AddState("Loop");
+            loop.motion = LoopingClip("LoopClip");
+            var end = root.AddState("End");
+            end.AddStateMachineBehaviour<CompanionEndState>();
+            root.defaultState = start;
+            start.AddTransition(loop).hasExitTime = true;
+            start.AddTransition(end).hasExitTime = true;
+            loop.AddTransition(end).hasExitTime = true;
+
+            var settings = new CompanionControllerBuilder.Settings();
+            settings.Contents[CompanionAnimatorState.Sit] = CompanionStateContent.FromController(source);
+            var sit = Machine(CompanionControllerBuilder.Build(OutputPath, settings).Controller, CompanionAnimatorState.Sit);
+            AnimatorState State(string name) => sit.states.Single(s => s.state.name == name).state;
+
+            //ループの前の動きは、行動が変わっても抜けず、作者の線でループへ進む（終わりへの線は外す）
+            var startCopy = State("Start");
+            Assert.IsFalse(startCopy.transitions.Any(t => HasCondition(t, CompanionAnimatorParameters.GroundAction, AnimatorConditionMode.NotEqual)));
+            Assert.IsFalse(startCopy.transitions.Any(t => t.destinationState == State("End")));
+            Assert.IsTrue(startCopy.transitions.Any(t => t.destinationState == State("Loop")));
+            Assert.IsTrue(startCopy.transitions.Any(t => t.isExit && HasCondition(t, CompanionAnimatorParameters.IsGrabbed, AnimatorConditionMode.If)));
+
+            //ループは、行動が変わったら 1 周の終わり近くで終わりの状態へ（どれも合わなければ Exit へ）
+            var loopCopy = State("Loop");
+            var toEnd = loopCopy.transitions.Single(t => t.destinationState == State("End"));
+            Assert.IsTrue(HasCondition(toEnd, CompanionAnimatorParameters.GroundAction, AnimatorConditionMode.NotEqual));
+            Assert.IsTrue(toEnd.hasExitTime);
+            Assert.AreEqual(CompanionControllerBuilder.Context.LoopLeaveExitTime, toEnd.exitTime, 1e-4f);
+            var toExit = loopCopy.transitions.Single(t => t.isExit && HasCondition(t, CompanionAnimatorParameters.GroundAction, AnimatorConditionMode.NotEqual));
+            Assert.IsTrue(toExit.hasExitTime);
+            Assert.Less(System.Array.IndexOf(loopCopy.transitions, toEnd), System.Array.IndexOf(loopCopy.transitions, toExit));
+            //割り込みはすぐ抜ける
+            Assert.IsTrue(loopCopy.transitions.Any(t => t.isExit && !t.hasExitTime && HasCondition(t, CompanionAnimatorParameters.IsGrabbed, AnimatorConditionMode.If)));
+        }
+
         /// <summary>
         /// A・B のどちらかを再生し、それぞれに終わりの状態（EndA・EndB）がある中身。withEndStates が false なら終わりの状態の印を付けない
         /// </summary>

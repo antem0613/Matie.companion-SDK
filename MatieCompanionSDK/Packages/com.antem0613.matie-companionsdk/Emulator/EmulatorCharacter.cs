@@ -70,6 +70,8 @@ namespace Antem0613.MatieCompanionSDK.Emulator
 
         //アプリの walkBlockFrame（エミュレーターでは移動が妨げられないので使わない）
         const float OpaqueAlpha = 0.1f;
+        //キャラクターのウィンドウの描画の解像度の上限（幅・高さの大きい方のピクセル）
+        const float MaxRenderSize = 4096f;
 
         Transform _model;
         Animator _animator;
@@ -82,8 +84,8 @@ namespace Antem0613.MatieCompanionSDK.Emulator
         Label _status;
         EmulatorDebugMenu _debugMenu;
         EmulatorConversation _conversation;
-        //吹き出しを置く層。アプリの Canvas と同じ大きさ（起動時のウィンドウの大きさのピクセル）で置き、ウィンドウの大きさに引き伸ばす。
-        //描画の解像度はアプリの windowSizeRatio 倍なので、描画のピクセルで置くと文字や余白がウィンドウに対してアプリより大きくなる
+        //吹き出しを置く層。ウィンドウと同じ大きさで、引き伸ばさない。吹き出しの大きさ（文字・余白）は拡大率によらず、
+        //置く位置だけキャラクターに合わせる（2026-12-16、ユーザーの指定。拡大しても吹き出しがキャラクターに対して大きくなりすぎないように）
         VisualElement _bubbleLayer;
         bool _isSpeaking;
         bool _isThinking;
@@ -296,10 +298,16 @@ namespace Antem0613.MatieCompanionSDK.Emulator
 
         void ResizeWindow()
         {
-            //アプリは、ウィンドウを大きくしても起動時の解像度のまま描いて、ウィンドウに引き伸ばす（ログの screen が変わらない）。同じにする
-            var size = StartupWindowSize * windowSizeRatio;
-            int width = Mathf.Max(16, Mathf.RoundToInt(size.x));
-            int height = Mathf.Max(16, Mathf.RoundToInt(size.y));
+            //アプリは起動時の解像度のまま描いてウィンドウに引き伸ばすが、エミュレーターでは粗くならないよう、今のウィンドウの大きさで描く。
+            //カメラに写る範囲もウィンドウと同じ比で広げ、キャラクターとウィンドウの枠が同じ比で大きさを変えるようにする（2026-12-16、ユーザーの指定）
+            var size = WindowSize;
+            float startupHeight = Mathf.Max(1f, StartupWindowSize.y * windowSizeRatio);
+            _camera.orthographicSize = orthographicSize * windowSizeRatio * (size.y / startupHeight);
+
+            //大きくしすぎたときは、縦横比を保ったまま描画の解像度だけ抑える
+            float limit = Mathf.Min(1f, MaxRenderSize / Mathf.Max(size.x, size.y));
+            int width = Mathf.Max(16, Mathf.RoundToInt(size.x * limit));
+            int height = Mathf.Max(16, Mathf.RoundToInt(size.y * limit));
 
             if (_renderTexture == null || _renderTexture.width != width || _renderTexture.height != height)
             {
@@ -310,16 +318,23 @@ namespace Antem0613.MatieCompanionSDK.Emulator
                     Destroy(_renderTexture);
                 }
 
-                _renderTexture = new RenderTexture(width, height, 24, RenderTextureFormat.ARGB32) { name = "EmulatorCharacterWindow" };
+                //Game ビューでは縮めて表示するので、ミップマップを作って滑らかに縮める（作らないと輪郭がギザギザになる）
+                _renderTexture = new RenderTexture(width, height, 24, RenderTextureFormat.ARGB32)
+                {
+                    name = "EmulatorCharacterWindow",
+                    useMipMap = true,
+                    autoGenerateMips = true,
+                    filterMode = FilterMode.Trilinear,
+                };
                 _renderTexture.Create();
                 _camera.targetTexture = _renderTexture;
                 _windowElement.style.backgroundImage = Background.FromRenderTexture(_renderTexture);
-                ExpandCullingArea();
             }
+            ExpandCullingArea();
         }
 
         /// <summary>
-        /// カリングの判定を、写る範囲より広くする（描く範囲は変えない）。カメラは動かないので、描く先を作り直したときだけ設定する
+        /// カリングの判定を、写る範囲より広くする（描く範囲は変えない）。写る範囲は拡大率で変わるので、ウィンドウの大きさを変えるたびに設定する
         /// </summary>
         void ExpandCullingArea()
         {
@@ -865,10 +880,8 @@ namespace Antem0613.MatieCompanionSDK.Emulator
             _windowElement.style.height = rect.height;
             _windowElement.ShowFrame(EmulatorPrefs.ShowCharacterWindow);
 
-            var canvas = CanvasSize;
-            _bubbleLayer.style.width = canvas.x;
-            _bubbleLayer.style.height = canvas.y;
-            _bubbleLayer.style.scale = new Scale(new Vector3(rect.width / Mathf.Max(1f, canvas.x), rect.height / Mathf.Max(1f, canvas.y), 1f));
+            _bubbleLayer.style.width = rect.width;
+            _bubbleLayer.style.height = rect.height;
 
             string surface = _isDragging ? "掴まれ" : _isFalling ? "落下" : _isOnWindow ? "ウィンドウの上" : _surface == EmulatorSurface.Taskbar ? "タスクバーの上" : "-";
             _status.text = $"行動: {_currentAction}　場所: {surface}　拡大率: {_scale:0.0}\n" +
@@ -969,6 +982,9 @@ namespace Antem0613.MatieCompanionSDK.Emulator
         internal Vector2 CanvasSize => StartupWindowSize;
 
         internal float CanvasPerRenderPixel => RenderSize.x > 0f ? CanvasSize.x / RenderSize.x : 1f;
+
+        /// <summary>吹き出しを置く層の大きさ（ウィンドウの大きさ。デスクトップのピクセル）</summary>
+        internal Vector2 BubbleLayerSize => WindowRect.size;
 
         /// <summary>キャラクターに吹き出しの基準点の設定（SpeechBubbleAnchor）があるか</summary>
         internal bool HasBubbleAnchor => CharacterData?.speechBubbleAnchor != null && CharacterData.speechBubbleAnchor.enabled;

@@ -27,7 +27,7 @@ namespace Antem0613.MatieCompanionSDK.Emulator
         }
 
         /// <summary>
-        /// 会話の模倣で、返事に付ける感情（アプリではエージェントの応答の desktop_agent.emotion。Antem0613.MatieCoreSDK.CompanionEmotions の名前）。既定は neutral
+        /// 会話の模倣で、返事に付ける感情（アプリではエージェントの応答の matie.emotion。Antem0613.MatieCoreSDK.CompanionEmotions の名前）。既定は neutral
         /// </summary>
         public static string ReplyEmotion
         {

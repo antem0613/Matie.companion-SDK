@@ -222,7 +222,7 @@ namespace Antem0613.MatieCompanionSDK.Emulator
 
         /// <summary>
         /// 吹き出しを置く（アプリの CharacterSpeechBubbleUI.ApplyEdgeLayout。Character.unity の設定は、置く辺は Left を優先・
-        /// 幅による左右の切り替えあり・右に置くときは背景を反転・edgeOffset と余白は 0）。座標はアプリの Canvas のピクセル（下が 0。<see cref="EmulatorCharacter.CanvasSize"/>）。
+        /// 幅による左右の切り替えあり・右に置くときは背景を反転・edgeOffset と余白は 0）。座標は吹き出しの層のピクセル（ウィンドウの大きさ・下が 0。<see cref="EmulatorCharacter.BubbleLayerSize"/>）。吹き出しの大きさは拡大率によらない。
         /// 吹き出しの基準点があれば、その側の基準点にしっぽの先（吹き出しの右下の角。右置きは反転して左下の角）を合わせる。
         /// なければ、頭の高さに 100 ピクセル四方の基準を置き、左置きは基準の左端をキャラクターの左端に、右置きは基準の右端を右端に合わせて、
         /// 基準の内側の下の角をしっぽの先にする
@@ -233,9 +233,12 @@ namespace Antem0613.MatieCompanionSDK.Emulator
             var bubble = _speech.IsVisible ? _speech : _thinking.IsVisible ? _thinking : null;
             if (bubble == null) return true;
 
-            //位置は描画のピクセルで求め、アプリの Canvas のピクセル（吹き出しの層の座標）にする
-            float k = _character.CanvasPerRenderPixel;
-            var canvas = _character.CanvasSize;
+            //位置は描画のピクセルで求め、吹き出しの層の座標（ウィンドウの大きさ）にする。アプリの Canvas のピクセルで決まっている
+            //キャラクターまわりの長さ（基準の大きさ）は、ウィンドウに合わせて伸ばす。吹き出しの大きさは伸ばさない
+            var canvas = _character.BubbleLayerSize;
+            float stretch = canvas.x / Mathf.Max(1f, _character.CanvasSize.x);
+            float k = _character.CanvasPerRenderPixel * stretch;
+            float anchor = AnchorSize * stretch;
             Vector2 leftTip, rightTip;
             bool hasLeft, hasRight;
             if (_character.HasBubbleAnchor)
@@ -248,9 +251,9 @@ namespace Antem0613.MatieCompanionSDK.Emulator
             else
             {
                 if (!_character.TryGetCharacterScreenRect(out var characterRect, out var head)) return true;
-                float bottom = head.y * k - AnchorSize * 0.5f;
-                leftTip = new Vector2(Mathf.Max(0f, characterRect.xMin * k) + AnchorSize, bottom);
-                rightTip = new Vector2(Mathf.Min(canvas.x, characterRect.xMax * k) - AnchorSize, bottom);
+                float bottom = head.y * k - anchor * 0.5f;
+                leftTip = new Vector2(Mathf.Max(0f, characterRect.xMin * k) + anchor, bottom);
+                rightTip = new Vector2(Mathf.Min(canvas.x, characterRect.xMax * k) - anchor, bottom);
                 hasLeft = hasRight = true;
             }
             if (!hasLeft && !hasRight) return true;

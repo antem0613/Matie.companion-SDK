@@ -40,7 +40,7 @@ namespace Antem0613.MatieCoreSDK
     /// 表情とリップシンク（schemaVersion 1.7 以降。1.8 で表情をアニメーションクリップにした）（<see cref="CompanionFaceRunner"/>）。空（古いデータも含む）なら何もしない。
     /// <list type="bullet">
     /// <item>表情: 感情ごとのアニメーションクリップを、コントローラーの表情のレイヤー（<see cref="CompanionAnimatorParameters.EmotionLayer"/>）に入れて
-    /// ループ再生する。応答の感情（desktop_agent.emotion）の強さで混ぜる。<see cref="emotions"/> はクリップのある感情の記録</item>
+    /// ループ再生する。応答の感情（matie.emotion）の強さで混ぜる。<see cref="emotions"/> はクリップのある感情の記録</item>
     /// <item>口: 話している声の母音と大きさで、母音ごとの口の形（シェイプキー）を混ぜる</item>
     /// </list>
     /// </summary>
