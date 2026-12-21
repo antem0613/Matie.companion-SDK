@@ -12,47 +12,51 @@
 
 - Windows
 - **Unity 6000.5.9f1**（アプリと同じバージョン。違うバージョンで作ったキャラクターは、アプリが読み込みを断ります: `SDK-COMPAT-002`）
-- Git（Unity の Package Manager が Git の URL からパッケージを取得するため）
+- Git（Package Manager が Git の URL からパッケージを取得するため。PATH の通った `git` が要ります）
 - このリポジトリを読む権限（非公開のリポジトリです。Git が GitHub にログインできる状態にしておいてください）
 
 ## インストール
 
-### A. SDK のプロジェクトを開く（おすすめ）
+SDK は UPM（Unity Package Manager）のパッケージとして、Git の URL から入れます。Unity 6000.5.9f1 の URP のプロジェクトに入れてください。
 
-アプリとバージョンをそろえたパッケージ（URP・UniVRM・uLipSync・lilToon）が入ったプロジェクトを、そのまま使います。
+### 1. SDK のパッケージを入れる
 
-1. このリポジトリをクローンする
-   ```bat
-   git clone https://github.com/antem0613/Matie.companion-SDK.git
-   ```
-2. Unity Hub の **Add** で、クローンしたフォルダの中の `MatieCompanionSDK` フォルダを開く（Unity のバージョンを聞かれたら 6000.5.9f1 を選ぶ）
-3. メニューに **Matie.companion** が出ていれば完了
+**Window › Package Manager** の **＋ › Install package from git URL...** で、次の 2 つを **この順に** 入れます（CompanionSDK は CoreSDK を使います。Git の URL のパッケージは依存を自動で入れないため、両方入れる必要があります）。
 
-`Packages/manifest.json` のパッケージのバージョンは変えないでください。変えると、作ったキャラクターがアプリで正しく表示されないことがあります。
+```
+https://github.com/antem0613/Matie.companion-SDK.git?path=/MatieCompanionSDK/Packages/com.antem0613.matie-coresdk#main
+https://github.com/antem0613/Matie.companion-SDK.git?path=/MatieCompanionSDK/Packages/com.antem0613.matie-companionsdk#main
+```
 
-### B. 自分のプロジェクトに入れる
+`Packages/manifest.json` の `dependencies` に直接書いても入れられます。
 
-Unity 6000.5.9f1 の URP のプロジェクトに入れます。
+```json
+"com.antem0613.matie-coresdk": "https://github.com/antem0613/Matie.companion-SDK.git?path=/MatieCompanionSDK/Packages/com.antem0613.matie-coresdk#main",
+"com.antem0613.matie-companionsdk": "https://github.com/antem0613/Matie.companion-SDK.git?path=/MatieCompanionSDK/Packages/com.antem0613.matie-companionsdk#main"
+```
 
-1. **Window › Package Manager** の **＋ › Install package from git URL...** で、次の 2 つを **この順に** 入れる（CompanionSDK は CoreSDK を使います）
-   ```
-   https://github.com/antem0613/Matie.companion-SDK.git?path=/MatieCompanionSDK/Packages/com.antem0613.matie-coresdk#main
-   https://github.com/antem0613/Matie.companion-SDK.git?path=/MatieCompanionSDK/Packages/com.antem0613.matie-companionsdk#main
-   ```
-2. アプリと同じ表示にするため、次のパッケージもアプリと同じバージョンで入れる。`Packages/manifest.json` の `dependencies` に足しても入れられます
-   ```json
-   "com.unity.render-pipelines.universal": "17.5.0",
-   "com.vrmc.gltf": "https://github.com/vrm-c/UniVRM.git?path=/Packages/UniGLTF#v0.131.2",
-   "com.vrmc.vrm": "https://github.com/vrm-c/UniVRM.git?path=/Packages/VRM10#v0.131.2",
-   "com.hecomi.ulipsync": "https://github.com/hecomi/uLipSync.git#ece3272762f2148dd8d3e658ec04fcbd79d4d97e",
-   "jp.lilxyzw.liltoon": "https://github.com/lilxyzw/lilToon.git?path=Assets/lilToon#2.3.4"
-   ```
-   - UniVRM（`com.vrmc.vrm`）は、VRM のモデルを使うときに要ります。入っていると、VRM 用の機能が自動で有効になります
-   - lilToon は、lilToon のシェーダーを使うときに要ります。アプリで表示できるシェーダーは、URP の標準のシェーダーと lilToon です
+メニューに **Matie.companion** が出ていれば、入っています。
+
+### 2. アプリとそろえるパッケージを入れる
+
+作ったキャラクターをアプリと同じ見た目にするため、次のパッケージをアプリと同じバージョンで入れます。`Packages/manifest.json` の `dependencies` に足してください。すでに入っているものは、このバージョンに合わせてください。
+
+```json
+"com.unity.render-pipelines.universal": "17.5.0",
+"com.vrmc.gltf": "https://github.com/vrm-c/UniVRM.git?path=/Packages/UniGLTF#v0.131.2",
+"com.vrmc.vrm": "https://github.com/vrm-c/UniVRM.git?path=/Packages/VRM10#v0.131.2",
+"com.hecomi.ulipsync": "https://github.com/hecomi/uLipSync.git#ece3272762f2148dd8d3e658ec04fcbd79d4d97e",
+"jp.lilxyzw.liltoon": "https://github.com/lilxyzw/lilToon.git?path=Assets/lilToon#2.3.4"
+```
+
+- UniVRM（`com.vrmc.gltf`・`com.vrmc.vrm`）は、VRM のモデルを使うときに要ります。入っていると、VRM 用の機能が自動で有効になります
+- lilToon は、lilToon のシェーダーを使うときに要ります。アプリで表示できるシェーダーは、URP の標準のシェーダーと lilToon です
 
 ### 更新する
 
-URL の末尾の `#main` は、このリポジトリの main の最新を取ります。Package Manager でパッケージを選んで **Update** を押すと、最新にできます（A のプロジェクトでは、`git pull` のあとに Unity に戻ると更新されます）。
+URL の末尾の `#main` は、このリポジトリの main の最新を取ります。Package Manager で SDK のパッケージを選んで **Update** を押すと、最新にできます。CoreSDK と CompanionSDK は、両方とも更新してください。
+
+特定のバージョンに固定したいときは、`#main` をコミットの ID に変えます（例: `#f52842e`）。
 
 ## 使い方
 
@@ -68,15 +72,13 @@ URL の末尾の `#main` は、このリポジトリの main の最新を取り�
 ## リポジトリの構成
 
 ```
-MatieCompanionSDK/              Unity のプロジェクト（パッケージを作って確かめる作業場所）
+MatieCompanionSDK/              SDK を開発するための Unity のプロジェクト
   Packages/
     com.antem0613.matie-companionsdk/
     com.antem0613.matie-coresdk/
     com.antem0613.matie-wallpapersdk/
     manifest.json               アプリとそろえた依存のパッケージ
 ```
-
-追跡しているのは `Packages` の SDK のパッケージと `manifest.json`・`packages-lock.json` だけです。`Assets`・`ProjectSettings` などは、開いたときに Unity が作ります。
 
 ## サードパーティのライセンス
 
