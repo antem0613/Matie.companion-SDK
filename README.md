@@ -23,8 +23,15 @@ SDK は UPM（Unity Package Manager）のパッケージとして、Git の URL 
 
 **Window › Package Manager** の **＋ › Install package from git URL...** で、次の 2 つを **この順に** 入れます（CompanionSDK は CoreSDK を使います。Git の URL のパッケージは依存を自動で入れないため、両方入れる必要があります）。
 
+CoreSDK:
+
 ```
 https://github.com/antem0613/Matie.companion-SDK.git?path=/MatieCompanionSDK/Packages/com.antem0613.matie-coresdk#main
+```
+
+CompanionSDK:
+
+```
 https://github.com/antem0613/Matie.companion-SDK.git?path=/MatieCompanionSDK/Packages/com.antem0613.matie-companionsdk#main
 ```
 
@@ -32,6 +39,9 @@ https://github.com/antem0613/Matie.companion-SDK.git?path=/MatieCompanionSDK/Pac
 
 ```json
 "com.antem0613.matie-coresdk": "https://github.com/antem0613/Matie.companion-SDK.git?path=/MatieCompanionSDK/Packages/com.antem0613.matie-coresdk#main",
+```
+
+```json
 "com.antem0613.matie-companionsdk": "https://github.com/antem0613/Matie.companion-SDK.git?path=/MatieCompanionSDK/Packages/com.antem0613.matie-companionsdk#main"
 ```
 
